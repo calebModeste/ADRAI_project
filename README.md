@@ -17,12 +17,12 @@ Projet de groupe réalisé dans le cadre du Master IA (module Spark).
 
 ## Stack technique
 
-| Outil | Usage |
-|-------|-------|
+| Outil                  | Usage                            |
+| ---------------------- | -------------------------------- |
 | Apache Spark / PySpark | Traitement distribué des données |
-| Python | Analyse, modélisation |
-| Spark MLlib | Modèles de machine learning |
-| Jupyter Notebook | Exploration et restitution |
+| Python                 | Analyse, modélisation            |
+| Spark MLlib            | Modèles de machine learning      |
+| Jupyter Notebook       | Exploration et restitution       |
 
 ## Structure du projet
 
@@ -54,11 +54,11 @@ spark-submit src/main.py
 
 ## Groupe
 
-| Membre | GitHub |
-|--------|--------|
+| Membre                    | GitHub                                           |
+| ------------------------- | ------------------------------------------------ |
 | **Tsiba Modeste Caleb N** | [@calebModeste](https://github.com/calebModeste) |
-| **James MBA FONGANG** | [@pseudo-github-james](https://github.com/pseudo-github-james) |
+| **James MBA FONGANG**     | [@jamesMBA](https://github.com/Lexinvoice)       |
 
 ---
 
-*Projet académique – Master IA*
+_Projet académique – Master IA_
