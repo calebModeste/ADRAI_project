@@ -41,6 +41,9 @@ ADRAI_project/
 │   ├── dvfplus/                 # DVF+ Cerema (2014-2026)
 │   ├── stats_dvf/               # Statistiques DVF Etalab (mensuel)
 │   ├── assurance/               # prime d'assurance estimée
+│   ├── croisement/              # croisement météo × prix × prime
+│   ├── graphes/                 # graphiques PNG (lecture : docs/croisement.md)
+│   ├── dashboard/               # dashboard global + carte (http://localhost:8051)
 │   ├── prix/                    # méthode de calcul du prix au m² (commune DVF / DVF+)
 │   ├── controle/                # contrôle qualité
 │   └── commun.py                # configuration et chemins HDFS
@@ -66,14 +69,15 @@ docker compose logs -f init      # attendre "[init] terminé" (données immobili
 ```
 
 Prérequis : Docker Desktop (≈ 8 Go de RAM alloués, ≈ 10 Go de disque). Python et Java tournent dans les conteneurs.
-Les ports 8888, 9000, 9870, 8080, 8050 et 4040 doivent être libres.
+Les ports 8888, 9000, 9870, 8080, 8050, 8051 et 4040 doivent être libres.
 
 | Interface | Adresse |
 | --------- | ------- |
 | JupyterLab | <http://localhost:8888> |
 | Spark | <http://localhost:8080> |
 | HDFS | <http://localhost:9870> |
-| Dashboard météo | <http://localhost:8050> |
+| Dashboard météo (temps réel) | <http://localhost:8050> |
+| Dashboard global (prix, prime, météo, carte) | <http://localhost:8051> |
 
 ## Utilisation
 
@@ -91,8 +95,9 @@ spark-submit agregats.py
 **Partie immobilier + assurance** (détail dans [docs/prix-assurance.md](docs/prix-assurance.md)) :
 
 ```bash
-sh scripts/run_jobs.sh            # tous les jobs + contrôle qualité (≈ 3 min 30)
-sh scripts/run_jobs.sh dvfplus    # un seul job : dvf | stats | dvfplus | assurance | qualite
+sh scripts/run_jobs.sh            # tous les jobs + graphiques + contrôle qualité + dashboard (≈ 4 min 30), après la partie météo
+sh scripts/run_jobs.sh dvfplus    # un seul job : dvf | stats | dvfplus | assurance | croisement | graphes | qualite | dashboard
+sh scripts/run_jobs.sh dashboard  # (re)lance seulement le dashboard global : http://localhost:8051
 ```
 
 ## Groupe

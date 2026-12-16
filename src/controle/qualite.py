@@ -29,6 +29,10 @@ CLES = {
     "dvfplus/controle": ["code_insee", "annee"],
     "dvfplus/ventes": ["idmutation"],
     "assurance/prix_assurance_ville_annee": ["code_commune_ville", "annee"],
+    "croisement/ville_annee": ["ville", "annee"],
+    "croisement/correlations": ["indicateur", "decalage"],
+    "croisement/effet_episodes": ["type"],
+    "croisement/prix_mensuel_meteo": ["ville", "annee_mois"],
 }
 
 echecs = []
@@ -60,6 +64,10 @@ def main():
         annees = {r.annee for r in ville_annee.where(F.col("ville") == v).select("annee").collect()}
         manquantes = sorted(set(ANNEES_DVFPLUS_COMPLETES) - annees)
         regle(f"DVF+ {v} : prix pour 2014-2025", not manquantes, f"années manquantes {manquantes}" if manquantes else "")
+
+    # Croisement météo x prix : chaque ville du périmètre sur les 5 années communes (2021-2025)
+    n_croisement = tables["croisement/ville_annee"].count()
+    regle("croisement : 5 années par ville", n_croisement == 5 * len(noms_villes), f"{n_croisement} lignes")
 
     # Médianes dans les bornes de la méthode
     hors_bornes = tables["dvfplus/prix_m2_commune_annee"].where(

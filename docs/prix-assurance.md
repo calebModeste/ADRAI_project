@@ -20,15 +20,16 @@ data.gouv.fr + Box Cerema ──(scripts/init.sh, conteneur "init")──> volum
 ```bash
 docker compose up -d --build   # même commande que la partie météo ; "init" charge les données
 docker compose logs -f init    # suivre le téléchargement (≈ 1,3 Go) ; HDFS : ≈ 1,2 Go bruts + 2,6 Go extraits
-sh scripts/run_jobs.sh         # les 4 jobs Spark + le contrôle qualité (≈ 3 min 30)
-sh scripts/run_jobs.sh dvfplus # un seul job : dvf | stats | dvfplus | assurance | qualite
+sh scripts/run_jobs.sh         # jobs Spark, graphiques, contrôle qualité, puis dashboard (≈ 4 min 30)
+sh scripts/run_jobs.sh dvfplus # un seul job : dvf | stats | dvfplus | assurance | croisement | graphes | qualite | dashboard
+# dashboard global : http://localhost:8051 (?ville=Paris pour l'ouvrir sur une ville)
 ```
 
 ## Fichiers
 
 ```text
-docker-compose.override.yml      service init + montage de src/ dans les conteneurs Spark
-scripts/init.sh                  téléchargement DVF, DVF+, Statistiques DVF, Terralyse -> volume -> HDFS
+docker-compose.override.yml      service init + montage de src/ dans les conteneurs Spark + port 8051 du dashboard
+scripts/init.sh                  téléchargement DVF, DVF+, Statistiques DVF, Terralyse, contours (API Géo) -> volume -> HDFS
 scripts/run_jobs.sh              lance les jobs Spark puis le contrôle qualité ; s'arrête à la première erreur
 src/commun.py                    configuration (variables d'environnement), chemins HDFS, lecture / écriture
 src/prix/methode.py              méthode de calcul du prix au m² (seuils, agrégation), commune à DVF et DVF+
@@ -36,7 +37,10 @@ src/dvf/dvf_prix_communes.py     Spark : médiane €/m² 2021-2025 depuis DVF E
 src/stats_dvf/stats_dvf_mensuel.py  Spark : séries mensuelles Etalab (ville, arrondissement, section cadastrale)
 src/dvfplus/dvfplus_prix_communes.py  Spark : médiane €/m² 2014-2026 depuis DVF+ (Cerema), contrôle DVF Etalab
 src/assurance/prime_estimee.py   Spark : prime estimée par ville et année, croisée avec les prix
+src/croisement/meteo_prix.py     Spark : croisement avec la partie météo (corrélations, prix avant/après épisode)
+src/graphes/graphes_prix.py      graphiques PNG (data/processed/graphes/ et HDFS) ; lecture dans docs/croisement.md
 src/controle/qualite.py          Spark : contrôle qualité des résultats (échoue si une règle n'est pas respectée)
+src/dashboard/app.py, index.html dashboard global : lit les Parquet de /data/processed et les contours dans HDFS (WebHDFS)
 data/ref/villes.csv              périmètre (codes INSEE), commun à tous les datasets
 data/ref/assurance/              tables assurance saisies à la main, sources dans data/ref/assurance/SOURCES.md
 ```

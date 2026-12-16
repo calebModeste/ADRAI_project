@@ -3,7 +3,11 @@
 # depuis le conteneur jupyter, puis le contrôle qualité. S'arrête à la première erreur.
 #
 #   sh scripts/run_jobs.sh                -> toute la chaîne, périmètre de data/ref/villes.csv
-#   sh scripts/run_jobs.sh dvfplus        -> un seul job (dvf | stats | dvfplus | assurance | qualite)
+#   sh scripts/run_jobs.sh dvfplus        -> un seul job (dvf | stats | dvfplus | assurance | croisement | graphes | qualite | dashboard)
+#   sh scripts/run_jobs.sh dashboard      -> (re)lance le dashboard global sur http://localhost:8051
+#
+# Le job "croisement" lit les résultats de la partie météo (HDFS /noaa/resultats) : lancer d'abord
+# le pipeline météo (voir work/README.md).
 #
 # Prérequis : "docker compose up -d --build" et le conteneur "init" terminé sans erreur.
 set -eu
@@ -37,14 +41,25 @@ job() {
         stats)     submit stats_dvf/stats_dvf_mensuel.py ;;
         dvfplus)   submit dvfplus/dvfplus_prix_communes.py ;;   # utilise le résultat de "dvf" pour son contrôle
         assurance) submit assurance/prime_estimee.py ;;       # utilise le résultat de "dvfplus"
+        croisement)
+            if ! docker compose exec -T namenode hdfs dfs -test -d /noaa/resultats/episodes 2>/dev/null; then
+                echo "Résultats météo absents de HDFS (/noaa/resultats/episodes) : lancer d'abord le pipeline météo (work/README.md)." >&2
+                exit 1
+            fi
+            submit croisement/meteo_prix.py ;;                 # météo x prix x prime
+        graphes)   submit graphes/graphes_prix.py ;;           # PNG dans data/processed/graphes/ et HDFS
         qualite)   submit controle/qualite.py ;;
-        *) echo "Job inconnu : $1 (dvf | stats | dvfplus | assurance | qualite)" >&2; exit 2 ;;
+        dashboard)                                           # serveur web, lit les résultats dans HDFS
+            docker compose exec -T jupyter pkill -f "$SRC/dashboard/app.py" || true
+            docker compose exec -d jupyter python "$SRC/dashboard/app.py"
+            echo "=== dashboard : http://localhost:8051 (météo temps réel : http://localhost:8050)" ;;
+        *) echo "Job inconnu : $1 (dvf | stats | dvfplus | assurance | croisement | graphes | qualite | dashboard)" >&2; exit 2 ;;
     esac
 }
 
 if [ $# -gt 0 ]; then
     for j in "$@"; do job "$j"; done
 else
-    for j in dvf stats dvfplus assurance qualite; do job "$j"; done
+    for j in dvf stats dvfplus assurance croisement graphes qualite dashboard; do job "$j"; done
 fi
 echo "Résultats : HDFS /data/processed/<dataset>/ (Parquet) et data/processed/<dataset>/ (CSV)"

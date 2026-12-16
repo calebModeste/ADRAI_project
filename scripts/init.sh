@@ -24,6 +24,8 @@ STATS_DVF_URL="https://data-pipeline-open.s3.sbg.io.cloud.ovh.net/dvf/stats_dvf.
 #   R011 = Île-de-France (Paris), R053 = Bretagne (Rennes), R076 = Occitanie (Toulouse, Montpellier)
 DVFPLUS_URL="https://cerema.app.box.com/index.php?rm=box_download_shared_file&vanity_name=dvfplus-opendata&file_id="
 DVFPLUS_FILES=${DVFPLUS_FILES:-"R011:f_2594554173489 R053:f_2594555958583 R076:f_2594559155087"}
+# Contours des communes et arrondissements du périmètre (API Géo, IGN Admin Express), pour la carte du dashboard
+GEO_API="https://geo.api.gouv.fr/communes"
 
 log() { echo "[init] $*"; }
 
@@ -92,6 +94,10 @@ for item in $DVFPLUS_FILES; do
         touch "$dir/.extrait"
     fi
 done
+# un GeoJSON par code INSEE de data/ref/villes.csv
+for code in $(tail -n +2 "$REF_DIR/villes.csv" | cut -d, -f1); do
+    download "$GEO_API/$code?fields=nom,code&format=geojson&geometry=contour" "$DATA_DIR/contours/$code.geojson"
+done
 
 # 2. Copie dans HDFS --------------------------------------------------------
 wait_hdfs
@@ -107,6 +113,9 @@ for item in $DVFPLUS_FILES; do
     for f in "$DATA_DIR/dvfplus/$region"/*.csv; do
         hdfs_put "$f" "/data/staging/dvfplus/region=$region/$(basename "$f")"
     done
+done
+for f in "$DATA_DIR/contours"/*.geojson; do
+    hdfs_put "$f" "/data/raw/contours/$(basename "$f")"
 done
 # Tables de référence : même arborescence que data/ref/ du dépôt (villes.csv, assurance/*.csv)
 for f in "$REF_DIR"/*.csv "$REF_DIR"/*/*.csv; do
