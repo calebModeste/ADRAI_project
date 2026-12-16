@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ADRAI · Météo, prix immobiliers et assurance</title>
+<title>Tableau de bord · Bien Placé</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -48,7 +48,7 @@
   .bloc .sous { font-size: 12.5px; color: var(--texte2); margin: 0 0 10px; line-height: 1.4; }
   .l12 { grid-column: span 12; } .l7 { grid-column: span 7; } .l6 { grid-column: span 6; } .l5 { grid-column: span 5; }
   @media (max-width: 1100px) { .l7, .l6, .l5 { grid-column: span 12; } }
-  .cartes-villes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .cartes-villes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
   .ville { background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; padding: 12px 14px; cursor: pointer;
            transition: opacity .15s; text-align: left; font: inherit; color: inherit; }
   .ville.attenue { opacity: .45; }
@@ -121,12 +121,15 @@
   .fiche-dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 13px; margin: 0 0 12px; }
   .fiche-dl dt { color: var(--texte2); } .fiche-dl dd { margin: 0; }
   .graphe.petit { height: 200px; }
+  table.fiche td:first-child { color: var(--texte2); }
+  table.fiche tr.bloc-fiche th { text-align: left; color: var(--texte); font-weight: 600; padding-top: 12px; border-bottom: 1px solid var(--axe); }
+  code { font-size: 12px; }
 </style>
 </head>
 <body>
 <header>
   <div>
-    <h1>Météo, prix immobiliers et prime d'assurance</h1>
+    <h1><a href="/" style="text-decoration:none" title="Retour à l'application Bien Placé">Bien Placé</a> · tableau de bord détaillé</h1>
     <p><span id="perimetre">Paris, Toulouse, Rennes, Montpellier</span> · <span id="meta">chargement des résultats depuis HDFS…</span></p>
   </div>
   <div class="filtres">
@@ -137,7 +140,6 @@
     <label>Ville
       <select id="f-ville">
         <option value="toutes">Les 4 villes</option>
-        <option>Paris</option><option>Toulouse</option><option>Rennes</option><option>Montpellier</option>
         <option value="autre" hidden></option>
       </select>
     </label>
@@ -147,7 +149,8 @@
       <button data-v="maisons" aria-pressed="false">Maisons</button>
     </span></span>
     <label>Année <input type="range" id="f-annee" min="2014" max="2025" value="2025"> <b id="f-annee-val">2025</b></label>
-    <a class="lien-tr" id="lien-tr" href="#" target="_blank" rel="noopener">Météo en temps réel ↗</a>
+    <a class="lien-tr" id="lien-app" href="/">← Bien Placé</a>
+    <a class="lien-tr" id="lien-tr" href="#" target="_blank" rel="noopener">Dashboard météo ↗</a>
   </div>
 </header>
 
@@ -157,36 +160,38 @@
   <section class="l12 cartes-villes" id="villes" aria-label="Chiffres clés par ville"></section>
 
   <section class="bloc l7">
-    <h2>Carte des prix</h2>
-    <p class="sous">Prix médian au m² des ventes DVF+ (Cerema), par département puis par commune (arrondissements à Paris, Lyon, Marseille). Survoler une zone pour le détail. Points noirs : stations météo de la partie météo.</p>
+    <h2>Carte</h2>
+    <p class="sous">Par département puis par commune (arrondissements à Paris, Lyon, Marseille). Survoler une zone pour le détail, cliquer pour descendre d'un niveau ou ouvrir la fiche.</p>
     <p class="sous fil" id="fil"></p>
-    <div class="ctrl-bloc">Afficher
-      <span class="seg" id="f-indic">
-        <button data-v="prix" aria-pressed="true">Prix au m²</button>
-        <button data-v="evol" aria-pressed="false">Évolution depuis 2019</button>
-        <button data-v="ventes" aria-pressed="false">Nombre de ventes</button>
-      </span>
+    <div class="ctrl-bloc"><label>Afficher
+      <select id="f-indic">
+        <optgroup label="Prix"><option value="prix">Prix médian au m²</option><option value="evol">Évolution du prix depuis 2019</option>
+          <option value="ventes">Nombre de ventes</option><option value="rendement">Rendement locatif brut</option></optgroup>
+        <optgroup label="Coût de détention"><option value="taxe">Taux de taxe foncière</option><option value="passoires">Passoires thermiques (DPE F-G)</option></optgroup>
+        <optgroup label="Dynamique"><option value="pop">Évolution de la population</option><option value="construction">Construction de logements</option></optgroup>
+        <optgroup label="Risques"><option value="catnat">Arrêtés Cat Nat depuis 2015</option><option value="argiles">Ventes sur argiles (aléa moyen ou fort)</option></optgroup>
+      </select></label>
+      <span class="sous" id="note-indic"></span>
     </div>
-    <div id="carte" role="img" aria-label="Carte des prix au m² par commune"></div>
+        <div id="carte" role="img" aria-label="Carte de l'indicateur choisi par département ou par commune"></div>
     <details><summary>Voir les données de la carte</summary><div class="tableau" id="t-carte"></div></details>
   </section>
 
   <section class="bloc l5" id="fiche">
     <h2>Fiche commune</h2>
-    <p class="sous">Prix, évolution et position de la commune dans son département, pour l'année et le type de bien choisis en haut. Première brique de l'aide à la décision d'achat.</p>
+    <p class="sous">Quatre blocs pour décider où acheter : le prix, ce que coûte le bien une fois acheté, la dynamique de la commune et ses risques. Comparé à la médiane des communes du département et de France.</p>
     <div id="fiche-contenu"></div>
   </section>
 
 
   <section class="bloc l12 lecture">
-    <h2>Ce que montrent les données</h2>
-    <p class="sous">Lecture détaillée et limites : docs/croisement.md</p>
+    <h2>Comment lire ce tableau de bord</h2>
+    <p class="sous">Méthode, sources et limites : docs/ou-acheter.md</p>
     <ol>
-      <li><b>La prime augmente plus vite que le prix.</b> Entre 2019 et 2025, l'indice national de la prime habitation progresse de 37 %. Sur la même période, le prix au m² baisse de 4 % à Paris et augmente de 13 à 28 % ailleurs. Attention : la prime par ville est une <b>estimation</b>, elle n'a pas été observée.</li>
-      <li><b>Les prix ont culminé entre 2021 et 2023</b>, puis ont reculé dans les quatre villes. Paris est aujourd'hui à 10 % sous son pic, les autres villes à moins de 4 %.</li>
-      <li><b>Aucun lien solide entre météo et prix</b> d'une année sur l'autre : 8 corrélations sur 10 restent comprises entre −0,33 et +0,25, avec au plus 20 observations.</li>
-      <li><b>Aucun effet visible dans les 3 mois</b> qui suivent un épisode : les écarts mesurés (entre −0,5 et +0,8 point) sont plus petits que leur dispersion.</li>
-      <li><b>Seule piste cohérente : la sécheresse.</b> Le prix progresse moins l'année qui suit (r = −0,63, n = 16). C'est trop peu pour conclure. La prochaine étape est de croiser les ventes avec la carte d'exposition des sols argileux.</li>
+      <li><b>Prix</b> : médiane des ventes de logements DVF+ (Cerema), au moins 5 ventes. Le <b>rendement brut</b> rapporte un an de loyer d'annonce (carte des loyers ANIL) au prix médian du même type de bien : c'est un ordre de grandeur, avant charges, taxe et vacance.</li>
+      <li><b>Coût de détention</b> : le taux de taxe foncière voté (DGFiP) s'applique à la valeur locative cadastrale, que nous n'avons pas : il compare les communes, il ne donne pas un montant. La part de <b>passoires thermiques</b> (DPE F et G, ADEME) annonce des travaux ou une interdiction de louer (G depuis 2025, F en 2028).</li>
+      <li><b>Dynamique</b> : évolution annuelle de la population (INSEE, recensements 2016 et 2022), logements vacants, et logements commencés pour 1 000 habitants (Sitadel, moyenne 2020-2024).</li>
+      <li><b>Risques</b> : arrêtés de catastrophe naturelle (GASPAR) et part des ventes situées sur un sol argileux d'aléa moyen ou fort (BRGM 2025), qui expose les maisons aux fissures. Le niveau des cours d'eau arrive en continu (Hub'Eau → Kafka → Spark Streaming) : c'est une tendance, pas la vigilance officielle de Vigicrues.</li>
     </ol>
   </section>
 
@@ -199,50 +204,47 @@
   </section>
 
   <section class="bloc l5">
-    <h2>Prix et prime : qui augmente le plus vite ?</h2>
-    <p class="sous" id="sous-base100">Base 100 en 2019. En pointillés, l'indice national de la prime habitation, le même pour toutes les villes.</p>
-    <div class="legende" id="leg-base100"></div>
-    <div class="graphe"><canvas id="g-base100"></canvas></div>
-    <details><summary>Voir les données</summary><div class="tableau" id="t-base100"></div></details>
+    <h2>Loyer et rendement locatif brut</h2>
+    <p class="sous" id="sous-loyer"></p>
+    <div class="legende" id="leg-loyer"></div>
+    <div class="graphe"><canvas id="g-loyer"></canvas></div>
+    <details><summary>Voir les données</summary><div class="tableau" id="t-loyer"></div></details>
+  </section>
+
+  <section class="bloc l6">
+    <h2>Taux de taxe foncière, 2021-2025</h2>
+    <p class="sous" id="sous-taxe">Taux global sur les propriétés bâties voté par la commune et l'intercommunalité (DGFiP).</p>
+    <div class="legende" id="leg-taxe"></div>
+    <div class="graphe"><canvas id="g-taxe"></canvas></div>
+    <details><summary>Voir les données</summary><div class="tableau" id="t-taxe"></div></details>
+  </section>
+
+  <section class="bloc l6">
+    <h2>Étiquettes énergie des logements (DPE)</h2>
+    <p class="sous" id="sous-dpe">Répartition des DPE de logements établis depuis juillet 2021 (ADEME). F et G : passoires thermiques.</p>
+    <div class="legende" id="leg-dpe"></div>
+    <div class="graphe"><canvas id="g-dpe"></canvas></div>
+    <details><summary>Voir les données</summary><div class="tableau" id="t-dpe"></div></details>
   </section>
 
   <section class="bloc l12">
-    <h2>Prix mensuel et épisodes météo</h2>
-    <p class="sous" id="sous-mensuel">Prix médian mensuel (Statistiques DVF, neuf inclus). Les marqueurs indiquent les mois où un épisode a commencé. Chaque ville a sa propre échelle.</p>
-    <div class="legende">
-      <span>▲ Canicule</span><span>● Fortes pluies</span><span>◆ Tempête</span>
-    </div>
+    <h2>Prix mensuel</h2>
+    <p class="sous" id="sous-mensuel"></p>
     <div class="multiples" id="mensuel"></div>
-    <details><summary>Voir les épisodes et leur effet sur le prix</summary><div class="tableau" id="t-episodes"></div></details>
   </section>
 
   <section class="bloc l6">
-    <h2>Jours d'événements météo, 2021-2025</h2>
-    <p class="sous" id="sous-meteo"></p>
-    <div class="tableau" id="chaleur"></div>
+    <h2>Arrêtés de catastrophe naturelle</h2>
+    <p class="sous" id="sous-catnat"></p>
+    <div class="legende" id="leg-catnat"></div>
+    <div class="graphe"><canvas id="g-catnat"></canvas></div>
+    <details><summary>Voir les données</summary><div class="tableau" id="t-catnat"></div></details>
   </section>
 
   <section class="bloc l6">
-    <h2>Prime d'assurance habitation estimée</h2>
-    <p class="sous">Estimation : prime moyenne relevée en 2025 pour la ville × évolution de l'indice national. Ce n'est pas une prime observée. <span id="note-prime"></span></p>
-    <div class="legende" id="leg-prime"></div>
-    <div class="graphe"><canvas id="g-prime"></canvas></div>
-    <details><summary>Voir les données</summary><div class="tableau" id="t-prime"></div></details>
-  </section>
-
-  <section class="bloc l7">
-    <h2>Corrélation entre météo et évolution des prix</h2>
-    <p class="sous">r calculé à l'intérieur de chaque ville (écarts à sa propre moyenne). Les 4 villes sont regroupées, 2021-2025. Zone grisée : |r| &lt; 0,5, valeur qui peut apparaître par hasard avec 16 à 20 observations. <b class="note-etude"></b></p>
-    <div class="legende" id="leg-corr"></div>
-    <div class="graphe"><canvas id="g-corr"></canvas></div>
-    <details><summary>Voir les données</summary><div class="tableau" id="t-corr"></div></details>
-  </section>
-
-  <section class="bloc l5">
-    <h2>Prix 3 mois après un épisode</h2>
-    <p class="sous">Écart d'évolution du prix sur 3 mois, comparé au même mois des autres années (en points). Point : moyenne. Barre : ± un écart-type. <b class="note-etude"></b></p>
-    <div class="graphe"><canvas id="g-effet"></canvas></div>
-    <details><summary>Voir les données</summary><div class="tableau" id="t-effet"></div></details>
+    <h2>Cours d'eau en temps réel</h2>
+    <p class="sous" id="sous-crues"></p>
+    <div class="tableau" id="t-crues"></div>
   </section>
 
   <section class="bloc l6">
@@ -258,32 +260,60 @@
     <b>Données</b>
     <ul>
       <li>Prix : DVF+ open-data (Cerema), DVF géolocalisé et Statistiques DVF (Etalab), contrôle avec Terralyse</li>
-      <li>Prime : primes moyennes par ville et indice national (Le Comparateur Assurance, base 100 en 2019)</li>
-      <li>Météo : NOAA (GHCN-Daily, GSOD, ISD-Lite, METAR), une station par ville (partie météo)</li>
-      <li>Contours : API Géo (IGN Admin Express) ; fond de carte © OpenStreetMap, © CARTO</li>
+      <li>Loyers : carte des loyers 2022-2025 (ANIL / DHUP, loyers d'annonce charges comprises)</li>
+      <li>Taxe foncière : fiscalité locale des particuliers 2021-2025 (DGFiP)</li>
+      <li>Énergie : DPE des logements existants (ADEME, API data-fair)</li>
+      <li>Population : séries historiques du recensement (INSEE) ; construction : Sitadel (SDES)</li>
+      <li>Risques : arrêtés Cat Nat (GASPAR), aléa retrait-gonflement des argiles 2025 (BRGM / Géorisques)</li>
+      <li>Temps réel : hauteurs des cours d'eau, API Hub'Eau hydrométrie (Vigicrues / SCHAPI)</li>
+      <li>Contours : API Géo (IGN Admin Express) ; fond de carte © OpenStreetMap</li>
     </ul>
     <b>Limites</b>
     <ul>
-      <li>4 villes et 5 ans : au plus 20 observations ville × année</li>
-      <li>Météo d'une seule station par ville (Orly pour Paris), données NOAA arrêtées au 24/08/2025</li>
-      <li>Prime estimée, non relevée pour Montpellier</li>
-      <li>Médianes calculées sur 5 ventes au moins, et aucune vente individuelle affichée</li>
+      <li>Rendement brut : loyer d'annonce et prix médian, pas un rendement réel</li>
+      <li>Taux de taxe foncière sans la base (valeur locative) : pas de montant en euros</li>
+      <li>Argiles : seules les ventes géolocalisées comptent ; pas de carte pour Paris (aléa nul)</li>
+      <li>Crues : tendance sur 6 h calculée par nos soins, sans valeur de vigilance</li>
+      <li>Médianes sur 5 ventes au moins, aucune vente individuelle affichée</li>
     </ul>
   </section>
 </main>
 
 <script>
-const VILLES = ["Paris", "Toulouse", "Rennes", "Montpellier"];
-const TYPES = [["canicule", "Canicule"], ["secheresse", "Sécheresse"], ["fortes_pluies", "Fortes pluies"], ["tempete", "Tempête"],
-               ["orage", "Orage"], ["grele", "Grêle"], ["neige", "Neige"], ["grand_froid", "Grand froid"]];
-const NOM_TYPE = Object.fromEntries(TYPES);
-const MARQUEUR = { canicule: "triangle", fortes_pluies: "circle", tempete: "rectRot" };
-const INDIC = { jours_dangereux: "Jours dangereux (hors sécheresse)", jours_canicule: "Canicule", jours_secheresse: "Sécheresse",
-                jours_fortes_pluies: "Fortes pluies", jours_tempete: "Tempête" };
+// villes de référence de l'accueil : les 4 villes de l'étude en test, les 8 plus grandes villes en prod (fixées au chargement)
+let VILLES = ["Paris", "Toulouse", "Rennes", "Montpellier"];
+const COORD_VILLES = { Paris: [48.857, 2.352], Toulouse: [43.604, 1.444], Rennes: [48.111, -1.68], Montpellier: [43.611, 3.877],
+  Marseille: [43.296, 5.37], Lyon: [45.764, 4.836], Nice: [43.70, 7.27], Nantes: [47.218, -1.554], Strasbourg: [48.573, 7.752] };
+// palette catégorielle validée (8 teintes, ordre fixe), clair / sombre
+const SERIES = { clair: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
+                 sombre: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"] };
 const SEQ = ["#b6d5f8", "#6aabf1", "#338ced", "#1b64be", "#0e3d7e"];          // rampe bleue (clair -> foncé)
-const CHALEUR = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"];
 const DIV = ["#1b64be", "#84b9f3", null, "#f4a3a3", "#d63a3b"];               // baisse <- gris -> hausse
-const BORNES_EVOL = [-10, -3, 3, 10];
+const ETIQUETTES_DPE = ["a", "b", "c", "d", "e", "f", "g"];
+// couleurs réglementaires de l'étiquette énergie (arrêté du 31 mars 2021)
+const COULEURS_DPE = { a: "#009c6d", b: "#52b153", c: "#78bd76", d: "#f4e70f", e: "#f0b50f", f: "#eb8235", g: "#d7221f" };
+const GROUPES_CATNAT = [["inondation", "Inondation, coulée de boue"], ["secheresse", "Sécheresse (argiles)"],
+                        ["mouvement_terrain", "Mouvement de terrain"], ["autre", "Autre"]];
+const COULEURS_CATNAT = { inondation: "#257de0", secheresse: "#f47230", mouvement_terrain: "#00b894", autre: "#9c9c9c" };
+// indicateurs de la carte : annuels (tables de prix, suivent l'année) ou de synthèse (une valeur par zone)
+const INDICS = {
+  prix: { titre: a => `Prix médian ${a}`, fmt: v => nf0.format(v) + " €/m²" },
+  evol: { titre: a => `Évolution 2019 → ${a}`, fmt: v => signe(v) + " %", div: [-10, -3, 3, 10] },
+  ventes: { titre: a => `Ventes ${a}`, fmt: v => nf0.format(v) + " ventes" },
+  rendement: { titre: () => "Rendement brut 2025", fmt: v => nf1.format(v) + " %",
+               champ: () => etat.bien === "maisons" ? "rendement_brut_maison_pct" : "rendement_brut_appartement_pct",
+               note: () => `loyer d'annonce × 12 / prix médian, ${etat.bien === "maisons" ? "maisons" : "appartements"} (filtre Bien)` },
+  taxe: { titre: () => "Taxe foncière 2025", fmt: v => nf1.format(v) + " %", champ: () => "taux_tfb_pct", note: () => "taux global voté sur le bâti" },
+  passoires: { titre: () => "Passoires thermiques", fmt: v => nf0.format(v) + " %", champ: () => "part_fg_pct", note: () => "part des DPE en F ou G (20 DPE au moins)" },
+  pop: { titre: () => "Population 2016 → 2022", fmt: v => signe(v, nf2) + " %/an", champ: () => "evol_pop_2016_2022_pct_an",
+         div: [-1, -0.2, 0.2, 1], note: () => "évolution annuelle moyenne" },
+  construction: { titre: () => "Construction", fmt: v => nf1.format(v) + " ‰", champ: () => "construction_pour_1000_hab",
+                  note: () => "logements commencés par an pour 1 000 habitants, 2020-2024" },
+  catnat: { titre: () => "Arrêtés Cat Nat depuis 2015", fmt: v => nf0.format(v) + " arrêtés", champ: () => "arretes_depuis_2015", note: () => "toutes catégories" },
+  argiles: { titre: () => "Ventes sur argiles", fmt: v => nf0.format(v) + " %", champ: () => "part_ventes_argile_moyen_fort_pct",
+             note: () => "part des ventes géolocalisées en aléa moyen ou fort" },
+};
+const annuel = () => !INDICS[etat.indic].champ;
 
 // selection : réponse de /api/france/commune/<code> pour la commune choisie (null = vue des 4 villes de l'étude)
 const etat = { ville: "toutes", bien: "tous", annee: 2025, indic: "prix", niveau: "france", commune: null, selection: null };
@@ -292,7 +322,8 @@ const graphes = {};
 
 // ---------- utilitaires ----------
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const couleur = v => css("--" + v.toLowerCase());
+const couleur = v => { const i = VILLES.indexOf(v); return i >= 0 ? SERIES[sombre() ? "sombre" : "clair"][i] : css("--commune"); };
+const libVilles = () => prod() ? `les ${VILLES.length} plus grandes villes` : `les ${VILLES.length} villes`;
 const nf0 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const nf2 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
@@ -390,32 +421,36 @@ function axes(yTitre, extra = {}) {
 const survol = { mode: "index", intersect: false };
 
 // ---------- chiffres clés par ville ----------
+const codeVille = v => ((D.villes_etude || []).find(x => x.ville === v) || {}).code_commune_ville;
+const ficheVille = v => (D.synthese || []).find(r => r.code_insee === codeVille(v)) || {};
+const pct = (v, f = nf0) => v == null ? "—" : f.format(v) + " %";
+const champRendement = () => etat.bien === "maisons" ? "rendement_brut_maison_pct" : "rendement_brut_appartement_pct";
+const libRendement = () => etat.bien === "maisons" ? "maisons" : "appartements";
+
 function rendreVilles() {
   const el = document.getElementById("villes");
   if (sel()) { el.innerHTML = cartesSelection(); return; }
   el.innerHTML = VILLES.map(v => {
     const pa = (D.prix_annuel || []).filter(r => r.ville === v);
     const p = y => (pa.find(r => r.annee === y) || {})[champPrix()];
-    const p25 = p(2025), p19 = p(2019);
-    const prime = ((D.assurance || []).find(r => r.ville === v && r.annee === 2025) || {}).prime_estimee_eur;
-    const jours = (D.ville_annee || []).filter(r => r.ville === v).reduce((s, r) => s + (r.jours_dangereux || 0), 0);
-    const ventes = (pa.find(r => r.annee === 2025) || {})[champVentes()];
+    const p25 = p(2025), p19 = p(2019), f = ficheVille(v);
     return `<button class="ville ${visible(v) ? "" : "attenue"}" data-ville="${v}" aria-pressed="${etat.ville === v}">
       <div class="nom"><span class="pastille" style="background:${couleur(v)}"></span>${v}</div>
       <div class="val">${p25 ? nf0.format(p25) : "—"} <small>€/m² en 2025, ${libBien()}</small></div>
       <dl>
         <dt>Évolution depuis 2019</dt><dd>${p25 && p19 ? signe((p25 / p19 - 1) * 100, nf0) + " %" : "—"}</dd>
-        <dt>Prime habitation 2025</dt><dd>${prime ? "≈ " + eur(prime) + '<span class="etiq">estimée</span>' : "non relevée"}</dd>
-        <dt>Ventes 2025</dt><dd>${ventes ? nf0.format(ventes) : "—"}</dd>
-        <dt>Jours dangereux 2021-2025</dt><dd>${D.ville_annee ? nf0.format(jours) : "—"}</dd>
+        <dt>Rendement brut (${libRendement()})</dt><dd>${pct(f[champRendement()], nf1)}</dd>
+        <dt>Taxe foncière 2025</dt><dd>${pct(f.taux_tfb_pct, nf1)}</dd>
+        <dt>Passoires thermiques (F-G)</dt><dd>${pct(f.part_fg_pct)}</dd>
+        <dt>Arrêtés Cat Nat depuis 2015</dt><dd>${f.arretes_depuis_2015 ?? "—"}</dd>
       </dl></button>`;
   }).join("");
   el.querySelectorAll(".ville").forEach(b => b.onclick = () => choisirVille(etat.ville === b.dataset.ville ? "toutes" : b.dataset.ville));
 }
 
-// commune choisie : elle-même, son département, la France, puis prime et météo
+// commune choisie : elle-même, son département, la France, puis le résumé coût / dynamique / risques
 function cartesSelection() {
-  const s = sel(), a = etat.annee, cv = champVentes();
+  const s = sel(), a = etat.annee, cv = champVentes(), f = s.fiche || {};
   const [com, dep, fr] = comparaison();
   const pc = val(s.prix, a), rang = etat.bien === "tous" && prod() ? s.rangs[a] : null;
   const ecart = ref => pc && ref ? signe((pc / ref - 1) * 100, nf0) + " %" : "—";
@@ -424,29 +459,24 @@ function cartesSelection() {
     <dl><dt>Évolution depuis 2019</dt><dd>${evol(x.lignes, a) != null ? signe(evol(x.lignes, a), nf0) + " %" : "—"}</dd>
       <dt>Ventes ${a}</dt><dd>${val(x.lignes, a, cv) ? nf0.format(val(x.lignes, a, cv)) : "—"}</dd>${lignes}</dl></div>`;
   const trait = x => `<i class="trait" style="border-color:${x.couleur};border-top-style:${x.tirets[0] > 3 ? "dashed" : "dotted"}"></i>`;
-  const prime = (s.prime.find(x => x.annee === a) || s.prime.find(x => x.annee === 2025) || {}).prime_estimee_eur;
-  const indice = y => ((D.assurance || []).find(r => r.annee === y) || {}).indice_prime_national;
-  const i19 = indice(2019), i25 = indice(2025);
-  const etude = s.zone.etude, st = etude && (D.stations || []).find(x => x.ville === etude);
-  const jours = etude ? (D.ville_annee || []).filter(r => r.ville === etude).reduce((t, r) => t + (r.jours_dangereux || 0), 0) : null;
   return carte(com, `<span class="pastille" style="background:${com.couleur}"></span>`,
       `<dt>Rang dans le département</dt><dd>${rang ? `${rang.rang}<sup>${rang.rang === 1 ? "re" : "e"}</sup> sur ${rang.sur}` : "—"}</dd>`)
     + (prod() ? carte(dep, trait(dep), `<dt>${court(com.nom)} vs département</dt><dd>${ecart(val(dep.lignes, a))}</dd>`)
       + carte(fr, trait(fr), `<dt>${court(com.nom)} vs France</dt><dd>${ecart(val(fr.lignes, a))}</dd>`)
       : `<div class="ville" style="grid-column: span 2"><div class="nom">Département et France</div>
-        <div class="sous-val">En mode test, DVF+ ne couvre que les communes des 4 villes : la comparaison avec le département et la France
+        <div class="sous-val">En mode test, seules les communes des 4 villes sont calculées : la comparaison avec le département et la France
         n'aurait pas de sens. Passer ADRAI_MODE=prod dans .env (toute la France) pour l'afficher.</div></div>`)
-    + `<div class="ville"><div class="nom">Prime et météo</div>
-      <div class="val">${prime ? "≈ " + eur(prime) : "—"} <small>${prime ? "prime habitation estimée" : "pas d'estimation de prime"}</small></div>
-      <div class="sous-val">${prime ? (etude ? `prime relevée pour ${etude} en 2025` : "prime de la ville") : "primes relevées pour 7 villes seulement"}</div>
-      <dl><dt>Indice national de la prime, 2019 → 2025</dt><dd>${i19 && i25 ? signe((i25 / i19 - 1) * 100, nf0) + " %" : "—"}</dd>
-        <dt>Station météo</dt><dd>${st ? st.station : "aucune"}</dd>
-        <dt>Jours dangereux 2021-2025</dt><dd>${jours != null ? nf0.format(jours) : "hors étude météo"}</dd></dl></div>`;
+    + `<div class="ville"><div class="nom">Coût, dynamique, risques</div>
+      <div class="val">${pct(f[champRendement()], nf1)} <small>rendement brut, ${libRendement()}</small></div>
+      <dl><dt>Taxe foncière 2025</dt><dd>${pct(f.taux_tfb_pct, nf1)}</dd>
+        <dt>Passoires thermiques (F-G)</dt><dd>${pct(f.part_fg_pct)}</dd>
+        <dt>Population 2016 → 2022</dt><dd>${f.evol_pop_2016_2022_pct_an != null ? signe(f.evol_pop_2016_2022_pct_an, nf2) + " %/an" : "—"}</dd>
+        <dt>Arrêtés Cat Nat depuis 2015</dt><dd>${f.arretes_depuis_2015 ?? "—"}</dd></dl></div>`;
 }
 
 // ---------- prix annuel ----------
 // courbes commune / département / France (graphes prix et base 100)
-function dessinerComparaison(id, series, labels, valeurs, unite, extra = []) {
+function dessinerComparaison(id, series, labels, valeurs, unite, extra = [], titreY = "€/m²") {
   dessiner(id, {
     type: "line",
     data: { labels, datasets: [...series.map(x => ({ label: x.nom, etiquette: court(x.nom), data: valeurs(x),
@@ -455,7 +485,7 @@ function dessinerComparaison(id, series, labels, valeurs, unite, extra = []) {
     options: { maintainAspectRatio: false, interaction: survol, layout: { padding: { right: 130 } },
       plugins: { legend: { display: false }, etiquettesFin: { actif: true },
         tooltip: { callbacks: { label: c => `${c.dataset.label} : ${unite(c.parsed.y)}` } } },
-      scales: axes(id === "g-prix" ? "€/m²" : "indice (2019 = 100)", { y: { ticks: { color: css("--texte2"), callback: v => nf0.format(v) } } }) },
+      scales: axes(titreY, { y: { ticks: { color: css("--texte2"), callback: v => titreY === "€/m²" ? nf0.format(v) : nf1.format(v) } } }) },
   });
 }
 
@@ -491,244 +521,163 @@ function rendrePrix() {
     annees.map(a => Object.fromEntries([["annee", a], ...VILLES.map(v => [v, (pa.find(r => r.ville === v && r.annee === a) || {})[champPrix()]])])));
 }
 
-// ---------- base 100 prix vs prime ----------
-function rendreBase100() {
-  const annees = [2019, 2020, 2021, 2022, 2023, 2024, 2025];
-  const pa = D.prix_annuel || [];
-  const indice = a => ((D.assurance || []).find(r => r.annee === a) || {}).indice_prime_national ?? null;
-  const prime = { label: "Prime (indice national)", etiquette: "Prime", data: annees.map(indice), borderColor: css("--texte"),
-    backgroundColor: css("--texte"), borderDash: [5, 4], borderWidth: 2, pointRadius: 0, pointHoverRadius: 4 };
-  const legPrime = `<span><i class="trait pointille" style="border-color:${css("--texte")}"></i>Prime (indice national)</span>`;
-  if (sel()) {
-    const series = comparaison();
-    const base = x => annees.map(a => { const b = val(x.lignes, 2019), v = val(x.lignes, a); return b && v ? v / b * 100 : null; });
-    document.getElementById("sous-base100").textContent = `Base 100 en 2019 : prix de ${libBien()} à ${sel().zone.nom}${prod() ? ", dans son département et en France" : ""}. En tirets épais, l'indice national de la prime habitation.`;
-    dessinerComparaison("g-base100", series, annees, base, y => nf1.format(y), [{ ...prime, borderWidth: 3 }]);
-    document.getElementById("leg-base100").innerHTML = legendeComparaison(series, legPrime);
-    tableau("t-base100", [["Année", r => r.a], ...series.map((x, i) => [x.nom, r => r.v[i] == null ? "—" : nf1.format(r.v[i])]), ["Prime", r => r.p == null ? "—" : nf1.format(r.p)]],
-      annees.map((a, i) => ({ a, p: indice(a), v: series.map(x => base(x)[i]) })));
-    return;
-  }
-  document.getElementById("sous-base100").textContent = "Base 100 en 2019. En pointillés, l'indice national de la prime habitation, le même pour toutes les villes.";
-  const serie = v => { const b = (pa.find(r => r.ville === v && r.annee === 2019) || {})[champPrix()];
-    return annees.map(a => { const x = (pa.find(r => r.ville === v && r.annee === a) || {})[champPrix()]; return b && x ? x / b * 100 : null; }); };
-  const ds = VILLES.map(v => ({ label: v, etiquette: visible(v) ? v : null, data: serie(v),
-    borderColor: visible(v) ? couleur(v) : alpha(couleur(v), .18), backgroundColor: couleur(v),
-    borderWidth: 2, pointRadius: 0, pointHoverRadius: 4 }));
-  ds.push({ label: "Prime (indice national)", etiquette: "Prime", data: annees.map(indice), borderColor: css("--texte"),
-    backgroundColor: css("--texte"), borderDash: [5, 4], borderWidth: 2, pointRadius: 0, pointHoverRadius: 4 });
-  dessiner("g-base100", {
-    type: "line", data: { labels: annees, datasets: ds },
-    options: { maintainAspectRatio: false, interaction: survol, layout: { padding: { right: 84 } },
-      plugins: { legend: { display: false }, etiquettesFin: { actif: true },
-        tooltip: { callbacks: { label: c => `${c.dataset.label} : ${nf1.format(c.parsed.y)}` } } },
-      scales: axes("indice (2019 = 100)") },
-  });
-  legendeVilles("leg-base100", `<span><i class="trait pointille" style="border-color:${css("--texte")}"></i>Prime (indice national)</span>`);
-  const s = Object.fromEntries(VILLES.map(v => [v, serie(v)]));
-  tableau("t-base100", [["Année", r => r.a], ...VILLES.map(v => [v, r => r[v] == null ? "—" : nf1.format(r[v])]), ["Prime", r => r.prime == null ? "—" : nf1.format(r.prime)]],
-    annees.map((a, i) => ({ a, prime: indice(a), ...Object.fromEntries(VILLES.map(v => [v, s[v][i]])) })));
-}
-
-// ---------- prix mensuel + épisodes ----------
-const SOUS_MENSUEL = "Prix médian mensuel (Statistiques DVF, neuf inclus). Les marqueurs indiquent les mois où un épisode a commencé. Chaque ville a sa propre échelle.";
-const CHAMP_MENSUEL = { tous: "med_prix_m2_apt_maison", appartements: "med_prix_m2_appartement", maisons: "med_prix_m2_maison" };
-
-function rendreMensuel() {
-  const conteneur = document.getElementById("mensuel");
-  Object.keys(graphes).filter(k => k.startsWith("g-mens-")).forEach(k => { graphes[k].destroy(); delete graphes[k]; });
-  const sous = document.getElementById("sous-mensuel");
-  if (sel()) {
-    const s = sel(), etude = s.zone.etude;
-    let m = s.mensuel.map(l => ({ annee_mois: l.annee_mois, prix: l[CHAMP_MENSUEL[etat.bien]] })).filter(l => l.prix != null);
-    let note = `prix médian mensuel des ${libBien()}`;
-    if (!m.length && villeEntiere() && D.mensuel) {   // Paris, Lyon, Marseille entières : Statistiques DVF publie par arrondissement
-      m = D.mensuel.filter(r => r.ville === etude).map(r => ({ annee_mois: r.annee_mois, prix: r.prix }));
-      note = "prix médian mensuel de la ville (croisement météo, tous logements)";
-    }
-    m.sort((a, b) => a.annee_mois.localeCompare(b.annee_mois));
-    const ep = etude ? (D.episodes || []).filter(r => r.ville === etude) : [];
-    sous.textContent = `${s.zone.nom} : ${note} (Statistiques DVF, neuf inclus). ` + (etude
-      ? `Marqueurs : mois où un épisode météo a commencé à la station de ${etude}.`
-      : "Pas de station météo pour cette commune : la partie météo couvre Paris, Toulouse, Rennes et Montpellier.");
-    conteneur.className = "multiples un";
-    if (!m.length) { conteneur.innerHTML = `<p class="vide">Pas de prix mensuel publié pour ${s.zone.nom} (trop peu de ventes par mois).</p>`; tableau("t-episodes", [], []); return; }
-    conteneur.innerHTML = `<div><h3><span class="pastille" style="background:${couleurSel()}"></span>${s.zone.nom}</h3>
-      <div class="graphe"><canvas id="g-mens-sel"></canvas></div></div>`;
-    grapheMensuel("g-mens-sel", m.map(r => r.annee_mois), m.map(r => r.prix), couleurSel(), ep);
-    tableauEpisodes(ep);
-    return;
-  }
-  sous.textContent = SOUS_MENSUEL;
-  const villes = VILLES.filter(visible);
-  conteneur.className = "multiples" + (villes.length === 1 ? " un" : "");
-  if (!D.mensuel) { conteneur.innerHTML = '<p class="vide">Croisement météo absent : lancer le job "croisement".</p>'; return; }
-  conteneur.innerHTML = villes.map(v => `<div><h3><span class="pastille" style="background:${couleur(v)}"></span>${v}</h3>
-    <div class="graphe"><canvas id="g-mens-${v}"></canvas></div></div>`).join("");
-  villes.forEach(v => {
-    const m = D.mensuel.filter(r => r.ville === v).sort((a, b) => a.annee_mois.localeCompare(b.annee_mois));
-    grapheMensuel("g-mens-" + v, m.map(r => r.annee_mois), m.map(r => r.prix), couleur(v), (D.episodes || []).filter(r => r.ville === v));
-  });
-  tableauEpisodes((D.episodes || []).filter(e => visible(e.ville)));
-}
-
-function tableauEpisodes(ep) {
-  tableau("t-episodes", [["Ville", e => e.ville], ["Type", e => NOM_TYPE[e.type]], ["Début", e => e.debut], ["Durée (j)", e => e.duree],
-    ["Prix sur 3 mois", e => e.evol_prix_3m_pct == null ? "—" : signe(e.evol_prix_3m_pct) + " %"],
-    ["Écart vs normale", e => e.ecart_prix_vs_normale_pts == null ? "—" : signe(e.ecart_prix_vs_normale_pts) + " pt"]],
-    [...ep].sort((a, b) => a.debut.localeCompare(b.debut)));
-}
-
-function grapheMensuel(id, mois, prix, col, ep) {
-    const ds = [{ label: "Prix médian", data: prix, borderColor: col, backgroundColor: col, borderWidth: 2,
-                  pointRadius: 0, pointHoverRadius: 4, order: 2 }];
-    Object.keys(MARQUEUR).forEach(t => ds.push({
-      label: NOM_TYPE[t], type: "line", showLine: false, order: 1,
-      data: mois.map((mo, i) => ep.some(e => e.type === t && e.annee_mois === mo) ? prix[i] : null),
-      pointStyle: MARQUEUR[t], pointRadius: 6, pointHoverRadius: 8, pointBackgroundColor: css("--texte"),
-      pointBorderColor: css("--carte"), pointBorderWidth: 2, episodes: ep.filter(e => e.type === t) }));
-    dessiner(id, {
-      type: "line", data: { labels: mois, datasets: ds },
-      options: { maintainAspectRatio: false, interaction: survol,
-        plugins: { legend: { display: false },
-          tooltip: { filter: c => c.parsed.y != null, callbacks: {
-            label: c => {
-              if (!c.dataset.episodes) return `Prix médian : ${nf0.format(c.parsed.y)} €/m²`;
-              return c.dataset.episodes.filter(e => e.annee_mois === c.label).map(e =>
-                `${NOM_TYPE[e.type]} le ${e.debut.split("-").reverse().join("/")} (${e.duree} j), prix vs normale : ${signe(e.ecart_prix_vs_normale_pts)} pt`);
-            } } } },
-        scales: axes("€/m²", {
-          x: { ticks: { color: css("--texte2"), autoSkip: false, maxRotation: 0,
-               callback(val) { const l = this.getLabelForValue(val); return l.endsWith("-01") ? l.slice(0, 4) : ""; } } },
-          y: { ticks: { color: css("--texte2"), callback: x => nf0.format(x) } } }) },
-    });
-}
-
-// ---------- météo : tableau de chaleur ----------
-function rendreChaleur() {
-  const va = D.ville_annee;
-  const el = document.getElementById("chaleur");
-  if (!va) { el.innerHTML = '<p class="vide">Croisement météo absent.</p>'; return; }
-  const unique = etat.ville !== "toutes";
-  const colonnes = unique ? [2021, 2022, 2023, 2024, 2025] : VILLES;
-  document.getElementById("sous-meteo").textContent = unique
-    ? `${etat.ville} : nombre de jours par type et par année (station de la partie météo). La couleur compare les années entre elles, ligne par ligne.`
-    : (sel() ? `Pas de station météo pour ${sel().zone.nom} : la partie météo couvre les 4 villes de l'étude. Pour comparaison : ` : "")
-      + "Nombre de jours sur 2021-2025, par ville (une station par ville). La couleur compare les villes entre elles, ligne par ligne.";
-  const val = (t, c) => va.filter(r => unique ? (r.ville === etat.ville && r.annee === c) : r.ville === c)
-    .reduce((s, r) => s + (r["jours_" + t] || 0), 0);
-  const rampe = sombre() ? [...CHALEUR].reverse() : CHALEUR;
-  const cellule = (v, max) => {
-    if (!v) return `<td style="color:${css("--texte2")}">0</td>`;
-    const i = Math.min(rampe.length - 1, Math.ceil(v / max * rampe.length) - 1);
-    const fond = rampe[i], clair = sombre() ? i < 3 : i >= 3;
-    return `<td style="background:${fond};color:${clair ? "#ffffff" : "#0b0b0b"}">${v}</td>`;
-  };
-  el.innerHTML = `<table class="chaleur"><thead><tr><th>Type</th>${colonnes.map(c => `<th style="text-align:center">${c}</th>`).join("")}</tr></thead><tbody>` +
-    TYPES.map(([t, nom]) => { const vs = colonnes.map(c => val(t, c)), max = Math.max(...vs);
-      return `<tr><td>${nom}</td>${vs.map(v => cellule(v, max)).join("")}</tr>`; }).join("") + "</tbody></table>";
-}
-
-// ---------- prime estimée ----------
-function rendrePrime() {
-  const annees = [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];
-  const as = D.assurance || [];
-  const avec = VILLES.filter(v => as.some(r => r.ville === v && r.prime_estimee_eur != null));
-  const sans = VILLES.filter(v => !avec.includes(v));
+// ---------- barres groupées : zones (4 villes, ou commune / département / France) ----------
+// zones affichées : les 4 villes, ou la commune choisie (+ médianes du département et de la France en prod)
+function zonesComparees() {
   const s = sel();
-  if (s && !s.zone.etude && s.prime.length) {   // commune hors étude mais dont la prime a été relevée
-    const col = couleurSel();
-    document.getElementById("note-prime").textContent = `Prime relevée en 2025 pour ${s.zone.nom}.`;
-    dessiner("g-prime", { type: "line",
-      data: { labels: annees, datasets: [{ label: s.zone.nom, etiquette: court(s.zone.nom), data: annees.map(a => val(s.prime, a, "prime_estimee_eur")),
-        borderColor: col, backgroundColor: col, borderWidth: 2, pointRadius: annees.map(a => a === 2025 ? 4 : 0), pointHoverRadius: 4 }] },
-      options: { maintainAspectRatio: false, interaction: survol, layout: { padding: { right: 130 } },
-        plugins: { legend: { display: false }, etiquettesFin: { actif: true },
-          tooltip: { callbacks: { label: c => `≈ ${nf0.format(c.parsed.y)} €/an${c.label === "2025" ? " (année du relevé)" : " (estimation)"}` } } },
-        scales: axes("€ par an", { y: { ticks: { color: css("--texte2"), callback: x => nf0.format(x) } } }) } });
-    document.getElementById("leg-prime").innerHTML = "<span>● 2025 : année du relevé</span>";
-    tableau("t-prime", [["Année", r => r.annee], [s.zone.nom, r => eur(r.prime_estimee_eur)]], s.prime);
-    return;
-  }
-  document.getElementById("note-prime").textContent = (s && !s.zone.etude
-    ? `Pas d'estimation pour ${s.zone.nom} : la prime n'a été relevée que pour 7 villes. Ci-dessous, les villes de l'étude. ` : "")
-    + (sans.length ? `Prime non relevée : ${sans.join(", ")}.` : "");
-  dessiner("g-prime", {
-    type: "line",
-    data: { labels: annees, datasets: avec.map(v => ({
-      label: v, etiquette: visible(v) ? v : null,
-      data: annees.map(a => (as.find(r => r.ville === v && r.annee === a) || {}).prime_estimee_eur ?? null),
-      borderColor: visible(v) ? couleur(v) : alpha(couleur(v), .18), backgroundColor: visible(v) ? couleur(v) : alpha(couleur(v), .18), borderWidth: 2,
-      pointRadius: annees.map(a => a === 2025 ? 4 : 0), pointHoverRadius: 4 })) },
-    options: { maintainAspectRatio: false, interaction: survol, layout: { padding: { right: 84 } },
-      plugins: { legend: { display: false }, etiquettesFin: { actif: true },
-        tooltip: { callbacks: { label: c => `${c.dataset.label} : ≈ ${nf0.format(c.parsed.y)} €/an${c.label === "2025" ? " (année du relevé)" : " (estimation)"}` } } },
-      scales: axes("€ par an", { y: { ticks: { color: css("--texte2"), callback: x => nf0.format(x) } } }) },
+  if (!s) return VILLES.filter(visible).map(v => ({ nom: v, f: ficheVille(v), couleur: couleur(v) }));
+  const z = [{ nom: s.zone.nom, f: s.fiche || {}, couleur: couleurSel() }];
+  if (prod()) z.push({ nom: "Médiane " + (s.zone.nom_departement || s.zone.code_departement), f: s.fiche_departement || {}, couleur: css("--texte2") },
+                     { nom: "Médiane France", f: s.fiche_france || {}, couleur: css("--texte2") });
+  return z;
+}
+function barres(id, labels, datasets, unite, opts = {}) {
+  dessiner(id, {
+    type: "bar", data: { labels, datasets },
+    options: { indexAxis: opts.horizontal ? "y" : "x", maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${c.dataset.label} : ${unite(c.parsed[opts.horizontal ? "x" : "y"])}` } } },
+      scales: { [opts.horizontal ? "y" : "x"]: { stacked: !!opts.empile, grid: { display: false }, border: { color: css("--axe") }, ticks: { color: css("--texte"), autoSkip: !opts.horizontal } },
+                [opts.horizontal ? "x" : "y"]: { stacked: !!opts.empile, max: opts.max, grid: { color: css("--grille") }, border: { display: false },
+                  ticks: { color: css("--texte2"), callback: v => unite(v) }, title: { display: !!opts.titre, text: opts.titre, color: css("--texte2") } } } },
   });
-  document.getElementById("leg-prime").innerHTML = avec.filter(visible)
-    .map(v => `<span><i class="trait" style="border-color:${couleur(v)}"></i>${v}</span>`).join("") + "<span>● 2025 : année du relevé</span>";
-  tableau("t-prime", [["Année", r => r.a], ...avec.map(v => [v, r => r[v] == null ? "—" : nf0.format(r[v]) + " €"])],
-    annees.map(a => ({ a, ...Object.fromEntries(avec.map(v => [v, (as.find(r => r.ville === v && r.annee === a) || {}).prime_estimee_eur])) })));
 }
+const legendeCarres = (el, items) => document.getElementById(el).innerHTML =
+  items.map(([nom, col]) => `<span><i class="pastille" style="background:${col};border-radius:2px"></i>${nom}</span>`).join("");
+const barre = (label, data, col) => ({ label, data, backgroundColor: col, borderColor: css("--carte"), borderWidth: 1,
+  borderRadius: 4, borderSkipped: false, barPercentage: .8, categoryPercentage: .7 });
 
-// ---------- corrélations ----------
-// corrélations et effet 3 mois : résultats de l'étude, les mêmes quelle que soit la commune choisie
-function noteEtude() {
-  const s = sel();
-  const t = !s ? "" : s.zone.etude ? `Résultat des 4 villes réunies, dont ${s.zone.etude}.`
-    : `Résultat de l'étude sur les 4 villes : pas de données météo pour ${s.zone.nom}.`;
-  document.querySelectorAll(".note-etude").forEach(e => e.textContent = t);
-}
-
-function rendreCorr() {
-  noteEtude();
-  const c = D.correlations || [];
-  const indic = Object.keys(INDIC).filter(i => c.some(r => r.indicateur === i));
-  const r = (i, d) => (c.find(x => x.indicateur === i && x.decalage === d) || {});
+// ---------- loyer et rendement ----------
+function rendreLoyer() {
+  const z = zonesComparees(), s = sel();
   const fonce = sombre() ? "#84b9f3" : "#1757ac", clair = sombre() ? "#1b64be" : "#9dc8f7";
-  const ds = [["meme_annee", "Même année", fonce], ["annee_suivante", "Année suivante", clair]].map(([d, nom, col]) => ({
-    label: nom, decalage: d, data: indic.map(i => r(i, d).r_intra_ville ?? null), backgroundColor: col,
-    borderRadius: 4, borderSkipped: false, barPercentage: .8, categoryPercentage: .7 }));
-  dessiner("g-corr", {
-    type: "bar", data: { labels: indic.map(i => INDIC[i]), datasets: ds },
-    options: { indexAxis: "y", maintainAspectRatio: false,
-      plugins: { legend: { display: false }, bandeBruit: { actif: true, seuil: .5 },
-        tooltip: { callbacks: { label: x => { const l = r(indic[x.dataIndex], x.dataset.decalage);
-          return `${x.dataset.label} : r = ${signe(l.r_intra_ville, nf2)} (r brut ${signe(l.r_brut, nf2)}, n = ${l.n})`; } } } },
-      scales: {
-        x: { min: -1, max: 1, grid: { color: g => g.tick.value === 0 ? css("--axe") : css("--grille") }, border: { display: false },
-             ticks: { color: css("--texte2"), stepSize: .25, callback: v => signe(v, nf2) }, title: { display: true, text: "r", color: css("--texte2") } },
-        y: { grid: { display: false }, border: { display: false }, ticks: { color: css("--texte") } } } },
-  });
-  document.getElementById("leg-corr").innerHTML = ds.map(d => `<span><i class="pastille" style="background:${d.backgroundColor};border-radius:2px"></i>${d.label}</span>`).join("")
-    + `<span><i class="pastille" style="background:${css("--neutre")};border-radius:2px;outline:1px solid ${css("--axe")}"></i>|r| &lt; 0,5</span>`;
-  tableau("t-corr", [["Indicateur", l => INDIC[l.indicateur]], ["Décalage", l => l.decalage === "meme_annee" ? "même année" : "année suivante"],
-    ["n", l => l.n], ["r intra-ville", l => signe(l.r_intra_ville, nf2)], ["r brut", l => signe(l.r_brut, nf2)]], c);
+  document.getElementById("sous-loyer").textContent = "Loyer d'annonce charges comprises × 12 / prix médian au m² du même type de bien, 2025 (ANIL, DVF+). "
+    + (s && prod() ? "Comparé aux médianes des communes du département et de France." : "") + " Avant charges, taxe foncière et vacance.";
+  barres("g-loyer", z.map(x => court(x.nom)), [
+    barre("Appartements", z.map(x => x.f.rendement_brut_appartement_pct ?? null), fonce),
+    barre("Maisons", z.map(x => x.f.rendement_brut_maison_pct ?? null), clair)], v => nf1.format(v) + " %", { titre: "rendement brut" });
+  legendeCarres("leg-loyer", [["Appartements", fonce], ["Maisons", clair]]);
+  const loyers = s ? (s.loyers || []) : [];
+  if (s && loyers.length) {
+    const annees = [...new Set(loyers.map(l => l.annee))].sort();
+    const l = (a, t) => (loyers.find(x => x.annee === a && x.type_logement === t) || {}).loyer_m2;
+    tableau("t-loyer", [["Année", r => r], ["Loyer appartement", r => l(r, "Appartement") ? nf1.format(l(r, "Appartement")) + " €/m²" : "—"],
+      ["Loyer maison", r => l(r, "Maison") ? nf1.format(l(r, "Maison")) + " €/m²" : "—"]], annees);
+    return;
+  }
+  tableau("t-loyer", [["Zone", x => x.nom], ["Loyer appart.", x => x.f.loyer_m2_appartement ? nf1.format(x.f.loyer_m2_appartement) + " €/m²" : "—"],
+    ["Prix appart.", x => x.f.prix_m2_appartement ? nf0.format(x.f.prix_m2_appartement) + " €/m²" : "—"], ["Rendement appart.", x => pct(x.f.rendement_brut_appartement_pct, nf1)],
+    ["Loyer maison", x => x.f.loyer_m2_maison ? nf1.format(x.f.loyer_m2_maison) + " €/m²" : "—"], ["Rendement maison", x => pct(x.f.rendement_brut_maison_pct, nf1)]], z);
 }
 
-// ---------- effet 3 mois ----------
-function rendreEffet() {
-  const e = D.effet || [];
-  const encre = css("--texte");
-  dessiner("g-effet", {
-    type: "bar",
-    data: { labels: e.map(x => `${NOM_TYPE[x.type]} (n = ${x.n_mois_avec_episode})`), datasets: [
-      { type: "line", label: "Moyenne", data: e.map(x => x.ecart_prix_moyen_pts), showLine: false, pointRadius: 6, pointHoverRadius: 8,
-        pointBackgroundColor: encre, pointBorderColor: css("--carte"), pointBorderWidth: 2, order: 1 },
-      { label: "± 1 écart-type", data: e.map(x => [x.ecart_prix_moyen_pts - x.ecart_prix_ecart_type, x.ecart_prix_moyen_pts + x.ecart_prix_ecart_type]),
-        backgroundColor: css("--axe"), borderRadius: 4, borderSkipped: false, barPercentage: .35, order: 2 }] },
-    options: { indexAxis: "y", maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
-      plugins: { legend: { display: false },
-        tooltip: { callbacks: { label: c => { const x = e[c.dataIndex];
-          return c.datasetIndex === 0 ? `Écart moyen : ${signe(x.ecart_prix_moyen_pts, nf2)} pt` : `Écart-type : ${nf2.format(x.ecart_prix_ecart_type)} pt`; } } } },
-      scales: {
-        x: { min: -3, max: 3, grid: { color: g => g.tick.value === 0 ? css("--axe") : css("--grille") }, border: { display: false },
-             ticks: { color: css("--texte2"), callback: v => signe(v, nf0) }, title: { display: true, text: "points de %", color: css("--texte2") } },
-        y: { grid: { display: false }, border: { display: false }, ticks: { color: css("--texte") } } } },
-  });
-  tableau("t-effet", [["Type", x => NOM_TYPE[x.type]], ["Mois avec épisode", x => x.n_mois_avec_episode],
-    ["Écart prix moyen", x => signe(x.ecart_prix_moyen_pts, nf2) + " pt"], ["Écart-type", x => nf2.format(x.ecart_prix_ecart_type)],
-    ["Écart ventes moyen", x => signe(x.ecart_ventes_moyen_pts) + " pt"]], e);
+// ---------- taxe foncière ----------
+function rendreTaxe() {
+  const annees = [2021, 2022, 2023, 2024, 2025], s = sel();
+  const series = s ? [{ nom: s.zone.nom, lignes: s.taxe || [], couleur: couleurSel(), tirets: [] }]
+    : VILLES.filter(visible).map(v => ({ nom: v, lignes: (D.taxe || []).filter(r => r.code_insee === codeVille(v)), couleur: couleur(v), tirets: [] }));
+  const t = (x, a) => (x.lignes.find(r => r.annee === a) || {}).taux_tfb_pct ?? null;
+  document.getElementById("sous-taxe").textContent = "Taux global sur les propriétés bâties (commune + intercommunalité), DGFiP."
+    + (s && s.taxe && s.taxe[0] && s.taxe[0].code_insee !== s.zone.code ? ` Taux de la ville entière (${s.taxe[0].code_insee}) : il est le même dans tous ses arrondissements.` : "")
+    + " Le montant payé dépend aussi de la valeur locative du bien, absente des données ouvertes.";
+  dessinerComparaison("g-taxe", series, annees, x => annees.map(a => t(x, a)), y => nf2.format(y) + " %", [], "taux (%)");
+  document.getElementById("leg-taxe").innerHTML = legendeComparaison(series);
+  tableau("t-taxe", [["Année", r => r], ...series.map(x => [x.nom, a => t(x, a) != null ? nf2.format(t(x, a)) + " %" : "—"])], annees);
+}
+
+// ---------- DPE ----------
+function rendreDpe() {
+  const s = sel();
+  const zones = s ? [{ nom: s.zone.nom, d: s.dpe || {} }]
+    : VILLES.filter(visible).map(v => ({ nom: v, d: (D.dpe || []).find(r => r.code_insee === codeVille(v)) || {} }));
+  const part = (d, e) => d.dpe ? (d["dpe_" + e] || 0) * 100 / d.dpe : null;
+  barres("g-dpe", zones.map(z => court(z.nom)), ETIQUETTES_DPE.map(e => barre(e.toUpperCase(), zones.map(z => part(z.d, e)), COULEURS_DPE[e])),
+    v => nf0.format(v) + " %", { horizontal: true, empile: true, max: 100 });
+  legendeCarres("leg-dpe", ETIQUETTES_DPE.map(e => [e.toUpperCase(), COULEURS_DPE[e]]));
+  document.getElementById("sous-dpe").textContent = "Répartition des DPE de logements existants établis depuis juillet 2021 (ADEME). F et G : passoires thermiques, "
+    + "interdites à la location en G depuis 2025 et en F à partir de 2028." + (s && s.dpe ? ` ${nf0.format(s.dpe.dpe)} DPE pour ${s.zone.nom}.` : "");
+  tableau("t-dpe", [["Zone", z => z.nom], ["DPE", z => z.d.dpe ? nf0.format(z.d.dpe) : "—"], ...ETIQUETTES_DPE.map(e => [e.toUpperCase(), z => part(z.d, e) == null ? "—" : nf1.format(part(z.d, e)) + " %"]),
+    ["Coût énergie médian", z => z.d.cout_energie_annuel_median_eur ? eur(z.d.cout_energie_annuel_median_eur) + "/an" : "—"]], zones);
+}
+
+// ---------- prix mensuel ----------
+const CHAMP_MENSUEL = { tous: "med_prix_m2_apt_maison", appartements: "med_prix_m2_appartement", maisons: "med_prix_m2_maison" };
+function rendreMensuel() {
+  const conteneur = document.getElementById("mensuel"), sous = document.getElementById("sous-mensuel");
+  Object.keys(graphes).filter(k => k.startsWith("g-mens-")).forEach(k => { graphes[k].destroy(); delete graphes[k]; });
+  const serie = lignes => lignes.map(l => ({ m: l.annee_mois, p: l[CHAMP_MENSUEL[etat.bien]] })).filter(l => l.p != null).sort((a, b) => a.m.localeCompare(b.m));
+  const s = sel();
+  const zones = s ? [{ nom: s.zone.nom, col: couleurSel(), m: serie(s.mensuel || []) }]
+    : VILLES.filter(visible).map(v => ({ nom: v, col: couleur(v), m: serie((D.mensuel || []).filter(r => r.code_insee === codeVille(v))) }));
+  sous.textContent = `Prix médian mensuel des ${libBien()} (Statistiques DVF, neuf inclus). Chaque graphique a sa propre échelle.`
+    + " Paris, Lyon et Marseille ne sont publiées que par arrondissement : choisir un arrondissement pour sa courbe.";
+  conteneur.className = "multiples" + (zones.length === 1 ? " un" : "");
+  conteneur.innerHTML = zones.map((z, i) => `<div><h3><span class="pastille" style="background:${z.col}"></span>${z.nom}</h3>
+    ${z.m.length ? `<div class="graphe"><canvas id="g-mens-${i}"></canvas></div>` : '<p class="vide">Pas de prix mensuel publié pour cette zone.</p>'}</div>`).join("");
+  zones.forEach((z, i) => z.m.length && dessiner("g-mens-" + i, {
+    type: "line", data: { labels: z.m.map(r => r.m), datasets: [{ label: "Prix médian", data: z.m.map(r => r.p), borderColor: z.col, backgroundColor: z.col,
+      borderWidth: 2, pointRadius: 0, pointHoverRadius: 4 }] },
+    options: { maintainAspectRatio: false, interaction: survol, plugins: { legend: { display: false },
+      tooltip: { callbacks: { label: c => `Prix médian : ${nf0.format(c.parsed.y)} €/m²` } } },
+      scales: axes("€/m²", { x: { ticks: { color: css("--texte2"), autoSkip: false, maxRotation: 0,
+        callback(v) { const l = this.getLabelForValue(v); return l.endsWith("-01") ? l.slice(0, 4) : ""; } } },
+        y: { ticks: { color: css("--texte2"), callback: x => nf0.format(x) } } }) } }));
+}
+
+// ---------- arrêtés Cat Nat ----------
+function rendreCatnat() {
+  const s = sel(), sous = document.getElementById("sous-catnat");
+  legendeCarres("leg-catnat", GROUPES_CATNAT.map(([g, nom]) => [nom, COULEURS_CATNAT[g]]));
+  if (s) {
+    const c = s.catnat || [];
+    const annees = c.length ? [...Array(new Date().getFullYear() - 1981)].map((_, i) => 1982 + i) : [];
+    const n = (a, g) => c.filter(r => r.annee === a && r.groupe === g).reduce((t, r) => t + r.arretes, 0);
+    sous.textContent = c.length ? `${s.zone.nom} : arrêtés de reconnaissance de catastrophe naturelle par année de début de l'événement (GASPAR).`
+      + ((s.fiche || {}).code_commune_ville !== s.zone.code ? " Les arrondissements reprennent les arrêtés pris pour la ville." : "")
+      : `Aucun arrêté de catastrophe naturelle pour ${s.zone.nom} depuis 1982.`;
+    barres("g-catnat", annees, GROUPES_CATNAT.map(([g, nom]) => barre(nom, annees.map(a => n(a, g) || null), COULEURS_CATNAT[g])), v => nf0.format(v), { empile: true });
+    tableau("t-catnat", [["Année", r => r.annee], ["Type", r => (GROUPES_CATNAT.find(g => g[0] === r.groupe) || [, r.groupe])[1]], ["Arrêtés", r => r.arretes]],
+      [...c].sort((a, b) => b.annee - a.annee));
+    return;
+  }
+  const z = VILLES.filter(visible).map(v => ({ nom: v, f: ficheVille(v) }));
+  sous.textContent = "Nombre d'arrêtés de reconnaissance de catastrophe naturelle depuis 1982, par type de péril (GASPAR). Choisir une ville pour le détail par année.";
+  barres("g-catnat", z.map(x => x.nom), GROUPES_CATNAT.map(([g, nom]) => barre(nom, z.map(x => x.f["arretes_" + g] ?? null), COULEURS_CATNAT[g])),
+    v => nf0.format(v), { horizontal: true, empile: true });
+  tableau("t-catnat", [["Ville", x => x.nom], ["Total", x => x.f.arretes_catnat ?? "—"], ["Depuis 2015", x => x.f.arretes_depuis_2015 ?? "—"],
+    ...GROUPES_CATNAT.map(([g, nom]) => [nom, x => x.f["arretes_" + g] ?? "—"]), ["Dernier arrêté", x => x.f.dernier_arrete_catnat ? String(x.f.dernier_arrete_catnat).slice(0, 10) : "—"]], z);
+}
+
+// ---------- crues en temps réel ----------
+let CRUES = null;
+const STATUT = { "montée rapide": "▲▲ montée rapide", "en hausse": "▲ en hausse", "en baisse": "▼ en baisse", "stable": "= stable", "historique insuffisant": "… moins de 6 h de mesures" };
+async function chargerCrues() { try { CRUES = await charger("/api/crues"); } catch (e) { CRUES = { stations: [] }; } }
+const parHausse = l => [...l].sort((a, b) => (b.variation_6h_cm ?? -1e9) - (a.variation_6h_cm ?? -1e9));
+// stations de la commune choisie (ou de sa ville entière), puis les autres du département
+function cruesSel() {
+  const z = sel().zone, codes = [z.code, z.code_commune_ville];
+  const st = (CRUES || {}).stations || [];
+  const ici = parHausse(st.filter(x => codes.includes(x.code_commune)));
+  return { commune: ici, departement: parHausse(st.filter(x => x.code_departement === z.code_departement && !ici.includes(x))).slice(0, 15) };
+}
+function rendreCrues() {
+  const s = sel(), sous = document.getElementById("sous-crues");
+  const c = s ? cruesSel() : null;
+  let st;
+  if (s) st = [...c.commune, ...c.departement];
+  else {
+    const deps = new Set((D.villes_etude || []).map(v => v.code_departement));
+    st = parHausse(((CRUES || {}).stations || []).filter(x => prod() || deps.has(x.code_departement))).slice(0, 20);
+  }
+  const toutes = s ? st : ((CRUES || {}).stations || []);
+  const n = k => toutes.filter(x => x.statut === k).length;
+  sous.innerHTML = !toutes.length && !(CRUES || {}).stations?.length
+    ? "Flux temps réel arrêté ou pas encore calculé : lancer <code>sh scripts/run_jobs.sh temps_reel</code> (Hub'Eau → Kafka → Spark Streaming)."
+    : `Hauteur des cours d'eau, Hub'Eau (Vigicrues), recalculée toutes les 2 minutes par Spark Streaming${(CRUES || {}).maj ? `, dernière mesure ${CRUES.maj.replace("T", " ")} UTC` : ""}. `
+      + (s ? `${c.commune.length ? `Stations de ${s.zone.nom}, puis` : `Pas de station à ${s.zone.nom} :`} stations du département, de la plus forte hausse sur 6 h à la plus faible.`
+           : `${toutes.length} stations suivies : ${n("montée rapide")} en montée rapide, ${n("en hausse")} en hausse. Ci-dessous, les 20 plus fortes hausses${prod() ? " de France" : " des départements des 4 villes"}.`)
+      + " Tendance calculée par nos soins (seuils +20 et +50 cm en 6 h), ce n'est pas la vigilance officielle : voir vigicrues.gouv.fr.";
+  tableau("t-crues", [["Station", x => x.station], ["Cours d'eau", x => x.cours_eau || "—"], ["Hauteur", x => x.hauteur_m != null ? nf2.format(x.hauteur_m) + " m" : "—"],
+    ["Sur 6 h", x => x.variation_6h_cm != null ? signe(x.variation_6h_cm) + " cm" : "—"], ["Max 24 h", x => x.hauteur_max_24h_m != null ? nf2.format(x.hauteur_max_24h_m) + " m" : "—"],
+    ["Tendance", x => STATUT[x.statut] || x.statut], ["Mesure", x => x.derniere_mesure ? x.derniere_mesure.slice(5).replace("T", " ") : "—"]], st);
 }
 
 // ---------- arrondissements de Paris ----------
@@ -793,18 +742,23 @@ let carte, couche, fond, legende, stations, reperes, retour;
 let FR = null;
 const cacheDep = {};
 const prod = () => D && D.meta.mode === "prod";
-const fmtIndic = v => etat.indic === "prix" ? nf0.format(v) + " €/m²" : etat.indic === "ventes" ? nf0.format(v) + " ventes" : signe(v) + " %";
-const titreIndic = () => ({ prix: `Prix médian ${etat.annee}`, ventes: `Ventes ${etat.annee}`, evol: `Évolution 2019 → ${etat.annee}` })[etat.indic];
+const fmtIndic = v => INDICS[etat.indic].fmt(v);
+const titreIndic = () => INDICS[etat.indic].titre(etat.annee);
 
 async function charger(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + " : " + r.status); return r.json(); }
 async function chargerFrance() { if (!FR) FR = await charger("/api/france/departements"); return FR; }
 async function chargerDep(dep) { if (!cacheDep[dep]) cacheDep[dep] = await charger(`/api/france/departement/${dep}`); return cacheDep[dep]; }
 
-// valeurs de l'indicateur choisi, par zone (commune ou département), pour l'année choisie
-function valeurs(lignes, cle) {
-  const parZone = {};
-  lignes.forEach(l => { (parZone[l[cle]] = parZone[l[cle]] || {})[l.annee] = l; });
+// valeurs de l'indicateur choisi, par zone (commune ou département) : prix de l'année choisie, ou synthèse
+function valeurs(prix, synthese, cle) {
   const out = {};
+  if (!annuel()) {
+    const champ = INDICS[etat.indic].champ();
+    (synthese || []).forEach(l => { out[l[cle]] = { ligne: l, v: l[champ] ?? null }; });
+    return out;
+  }
+  const parZone = {};
+  prix.forEach(l => { (parZone[l[cle]] = parZone[l[cle]] || {})[l.annee] = l; });
   Object.entries(parZone).forEach(([z, a]) => {
     const r = a[etat.annee] || {}, b = (a[2019] || {})[champPrix()];
     out[z] = { ligne: r, base: b,
@@ -819,26 +773,29 @@ function quantiles(vals, n) {
 }
 function classe(v, bornes) { let i = 0; while (i < bornes.length && v >= bornes[i]) i++; return i; }
 function echelle(vals) {
-  const div = etat.indic === "evol";
-  if (div) return { div, couleurs: DIV.map(c => c || css("--neutre")), bornes: BORNES_EVOL };
+  const div = INDICS[etat.indic].div;
+  if (div) return { div, couleurs: DIV.map(c => c || css("--neutre")), bornes: div };
   const uniques = [...new Set(vals)].sort((a, b) => a - b);
   if (uniques.length < SEQ.length) {   // trop peu de zones pour des quintiles : une classe par valeur
     const k = Math.max(uniques.length, 1);
-    return { div, couleurs: SEQ.slice(SEQ.length - k), bornes: uniques.slice(1), etiquettes: uniques.map(fmtIndic) };
+    return { couleurs: SEQ.slice(SEQ.length - k), bornes: uniques.slice(1), etiquettes: uniques.map(fmtIndic) };
   }
-  return { div, couleurs: SEQ, bornes: quantiles(vals, SEQ.length) };
+  return { couleurs: SEQ, bornes: quantiles(vals, SEQ.length) };
 }
 function infobulle(nom, z) {
   const r = z ? z.ligne : {};
+  if (!annuel()) return `<b>${nom}</b><br>${titreIndic()} : ${z && z.v != null ? fmtIndic(z.v) : "—"}`
+    + `<br><span style="color:${css("--texte2")}">${INDICS[etat.indic].note()}</span>`;
   const ev = z && z.base && r[champPrix()] ? signe((r[champPrix()] / z.base - 1) * 100) + " %" : "—";
   return `<b>${nom}</b><br>Prix médian ${etat.annee} (${libBien()}) : ${r[champPrix()] ? nf0.format(r[champPrix()]) + " €/m²" : "—"}`
     + `<br>Évolution depuis 2019 : ${ev}<br>Ventes ${etat.annee} : ${r[champVentes()] ? nf0.format(r[champVentes()]) : "—"}`;
 }
 function majLegende(e, note, gris) {
-  const lims = e.div ? ["< −10 %", "−10 à −3 %", "−3 à +3 %", "+3 à +10 %", "> +10 %"] : e.etiquettes ? e.etiquettes
+  const lims = e.etiquettes ? e.etiquettes
     : e.couleurs.map((_, i) => i === 0 ? `< ${fmtIndic(e.bornes[0])}` : i === e.couleurs.length - 1 ? `≥ ${fmtIndic(e.bornes[i - 1])}` : `${fmtIndic(e.bornes[i - 1])} – ${fmtIndic(e.bornes[i])}`);
   legende.getContainer().innerHTML = `<b>${titreIndic()}</b><br>` + e.couleurs.map((c, i) => `<i style="background:${c}"></i>${lims[i]}`).join("<br>")
-    + `<br><i style="background:${css("--axe")}"></i>${gris || (prod() ? "moins de 5 ventes" : "pas de prix (hors périmètre test)")}` + (note ? `<br><span style="color:${css("--texte2")}">${note}</span>` : "");
+    + `<br><i style="background:${css("--axe")}"></i>${gris || (annuel() ? (prod() ? "moins de 5 ventes" : "pas de prix (hors périmètre test)") : "pas de donnée")}`
+    + (note ? `<br><span style="color:${css("--texte2")}">${note}</span>` : "");
 }
 
 function initCarte() {
@@ -858,41 +815,40 @@ function nettoyer() { [couche, reperes, stations].forEach(c => c && c.remove());
 let rendu = 0;
 async function rendreCarte() {
   initCarte();
+  document.getElementById("note-indic").textContent = annuel() ? `année ${etat.annee} (curseur du haut)` : INDICS[etat.indic].note();
   const n = ++rendu;   // un rendu plus récent annule celui-ci (chargements asynchrones)
   try {
     if (etat.niveau === "france") await rendreFrance(n); else await rendreDepartement(etat.niveau, n);
   } catch (e) {
-    document.getElementById("fil").textContent = "Carte indisponible : " + e.message + " (lancer le job referentiel puis dvfplus).";
+    document.getElementById("fil").textContent = "Carte indisponible : " + e.message + " (lancer les jobs referentiel, dvfplus et synthese).";
   }
 }
 
 async function rendreFrance(n) {
   retour.remove();
-  document.getElementById("fil").textContent = prod() ? "France entière, par département. Cliquer sur un département pour voir ses communes."
+  document.getElementById("fil").textContent = prod() ? "France entière, par département (médiane des communes pour les indicateurs de synthèse). Cliquer sur un département pour voir ses communes."
     : "Mode test : les 4 villes de l'étude. Cliquer sur une ville pour voir ses communes ou arrondissements.";
-  if (!prod()) {   // mode test : les prix par département ne couvrent que le périmètre, on montre les villes
+  if (!prod()) {   // mode test : seules les 4 villes sont calculées, on les montre en repères
     if (n !== rendu) return;
     nettoyer();
+    const valeur = v => annuel() ? valeurs((D.prix_annuel || []).filter(r => r.ville === v), null, "ville")[v]
+      : { v: ficheVille(v)[INDICS[etat.indic].champ()] ?? null };
     reperes = L.layerGroup(VILLES.map(v => {
-      const pa = (D.prix_annuel || []).filter(r => r.ville === v);
-      const z = valeurs(pa, "ville")[v];
-      const ve = (D.villes_etude || []).find(x => x.ville === v);
-      const s = (D.stations || []).find(x => x.ville === v);
-      if (!ve || !s) return null;
-      return L.circleMarker([s.lat, s.lon], { radius: 9, color: css("--carte"), weight: 2, fillColor: couleur(v), fillOpacity: 1 })
+      const z = valeur(v);
+      return L.circleMarker(COORD_VILLES[v], { radius: 9, color: css("--carte"), weight: 2, fillColor: couleur(v), fillOpacity: 1 })
         .bindTooltip(`<b>${v}</b> · ${z && z.v != null ? fmtIndic(z.v) : "—"}`, { permanent: true, direction: v === "Toulouse" ? "left" : "right",
           offset: [v === "Toulouse" ? -10 : 10, 0], className: "etiq-ville" })
         .on("click", () => choisirVille(v));
-    }).filter(Boolean)).addTo(carte);
+    })).addTo(carte);
     legende.getContainer().innerHTML = `<b>${titreIndic()}</b><br><span style="color:${css("--texte2")}">valeur de la ville entière.<br>Mode prod (.env) : toute la France.</span>`;
-    carte.fitBounds(L.latLngBounds((D.stations || []).map(s => [s.lat, s.lon])), { paddingTopLeft: [30, 30], paddingBottomRight: [250, 30], maxZoom: 6 });
-    tableau("t-carte", [["Ville", v => v], [titreIndic(), v => { const z = valeurs((D.prix_annuel || []).filter(r => r.ville === v), "ville")[v]; return z && z.v != null ? fmtIndic(z.v) : "—"; }]], VILLES);
+    carte.fitBounds(L.latLngBounds(Object.values(COORD_VILLES)), { paddingTopLeft: [30, 30], paddingBottomRight: [250, 30], maxZoom: 6 });
+    tableau("t-carte", [["Ville", v => v], [titreIndic(), v => { const z = valeur(v); return z && z.v != null ? fmtIndic(z.v) : "—"; }]], VILLES);
     return;
   }
   const fr = await chargerFrance();
   if (n !== rendu) return;
   nettoyer();
-  const vals = valeurs(fr.prix, "code_departement");
+  const vals = valeurs(fr.prix, fr.synthese, "code_departement");
   const e = echelle(Object.values(vals).map(z => z.v).filter(v => v != null));
   couche = L.geoJSON(fr.contours, {
     style: f => { const z = vals[f.properties.code_departement];
@@ -904,7 +860,7 @@ async function rendreFrance(n) {
                click: () => allerDepartement(d) });
     },
   }).addTo(carte);
-  majLegende(e, "classes : quintiles des départements", "absent de DVF (Alsace-Moselle)");
+  majLegende(e, e.div ? "" : "classes : quintiles des départements", annuel() ? "absent de DVF (Alsace-Moselle)" : null);
   carte.fitBounds(L.latLngBounds([[41.3, -5.2], [51.1, 9.6]]), { paddingBottomRight: [200, 0] });   // métropole
   tableau("t-carte", [["Département", f => `${f.properties.nom_departement} (${f.properties.code_departement})`],
     [titreIndic(), f => { const z = vals[f.properties.code_departement]; return z && z.v != null ? fmtIndic(z.v) : "—"; }]],
@@ -916,12 +872,12 @@ async function rendreDepartement(dep, n) {
   if (n !== rendu) return;
   nettoyer();
   retour.addTo(carte);
-  const vals = valeurs(d.prix, "code_insee");
+  const vals = valeurs(d.prix, d.synthese, "code_insee");
   const e = echelle(Object.values(vals).map(z => z.v).filter(v => v != null));
   const villeDe = Object.fromEntries(d.prix.map(r => [r.code_insee, r.ville]));
   const nomDep = (FR && FR.prix.find(r => r.code_departement === dep) || {}).nom_departement || (d.prix[0] || {}).nom_departement || "";
   document.getElementById("fil").textContent = `Département ${nomDep ? nomDep + " " : ""}(${dep}) : ${Object.values(vals).filter(z => z.v != null).length} communes avec une valeur.`
-    + (prod() ? " Cliquer sur une commune pour sa fiche." : " Mode test : seules les communes des 4 villes ont des prix.");
+    + (prod() ? " Cliquer sur une commune pour sa fiche." : " Mode test : seules les communes des 4 villes sont calculées.");
   const etude = f => etat.ville !== "toutes" && villeDe[f.properties.code_insee] === etat.ville;
   couche = L.geoJSON(d.contours, {
     style: f => { const z = vals[f.properties.code_insee], sel = f.properties.code_insee === etat.commune;
@@ -930,16 +886,16 @@ async function rendreDepartement(dep, n) {
     onEachFeature: (f, lyr) => {
       lyr.bindTooltip(infobulle(f.properties.nom, vals[f.properties.code_insee]), { sticky: true });
       lyr.on({ mouseover: ev => ev.target.setStyle({ weight: 2.5, color: css("--texte") }), mouseout: ev => couche.resetStyle(ev.target),
-               click: () => { if (vals[f.properties.code_insee]) selectionner(f.properties.code_insee); } });
+               click: () => { if (vals[f.properties.code_insee] || villeDe[f.properties.code_insee]) selectionner(f.properties.code_insee); } });
     },
   }).addTo(carte);
-  stations = L.layerGroup((D.stations || []).filter(s => Object.values(villeDe).includes(s.ville)).map(s => {
-    const lignes = TYPES.map(([t, nom]) => [nom, (D.ville_annee || []).filter(r => r.ville === s.ville).reduce((x, r) => x + (r["jours_" + t] || 0), 0)])
-      .filter(x => x[1] > 0).map(([nm, v]) => `${nm} : ${v} j`).join("<br>");
-    return L.circleMarker([s.lat, s.lon], { radius: 6, color: css("--carte"), weight: 2, fillColor: css("--texte"), fillOpacity: 1 })
-      .bindTooltip(`Station ${s.station} (${s.ville})`).bindPopup(`<b>Station ${s.station}</b> · ${s.ville}<br>Jours 2021-2025 :<br>${lignes || "—"}`);
-  })).addTo(carte);
-  majLegende(e, `classes : quintiles des communes du ${dep}`);
+  // stations Hub'Eau du département : repère noir, tendance dans l'infobulle
+  stations = L.layerGroup(((CRUES || {}).stations || []).filter(s => s.code_departement === dep && s.latitude != null).map(s =>
+    L.circleMarker([s.latitude, s.longitude], { radius: s.statut === "montée rapide" ? 7 : 4, color: css("--carte"), weight: 1.5,
+      fillColor: css("--texte"), fillOpacity: 1 })
+      .bindTooltip(`<b>${s.station}</b><br>${s.cours_eau || ""} · ${s.hauteur_m != null ? nf2.format(s.hauteur_m) + " m" : "—"}`
+        + `<br>${STATUT[s.statut] || s.statut}${s.variation_6h_cm != null ? ` (${signe(s.variation_6h_cm)} cm en 6 h)` : ""}`))).addTo(carte);
+  majLegende(e, (e.div ? "" : `classes : quintiles des communes du ${dep}`) + (stations.getLayers().length ? "<br>● station hydrométrique (temps réel)" : ""));
   const cibles = d.contours.features.filter(etude);
   const zone = L.geoJSON({ type: "FeatureCollection", features: cibles.length ? cibles : d.contours.features }).getBounds();
   if (etat.commune) { const c = d.contours.features.find(f => f.properties.code_insee === etat.commune); if (c) zone.extend(L.geoJSON(c).getBounds()); }
@@ -992,40 +948,66 @@ async function selectionner(code) {
 function majEntete() {
   const s = sel(), f = document.getElementById("f-ville"), autre = f.querySelector('option[value="autre"]');
   const p = document.getElementById("perimetre");
-  if (!s) { autre.hidden = true; f.value = "toutes"; p.textContent = "Paris, Toulouse, Rennes, Montpellier"; return; }
+  if (!s) { autre.hidden = true; f.value = "toutes"; p.textContent = prod() ? "France entière · " + VILLES.join(", ") : VILLES.join(", "); return; }
   const ve = (D.villes_etude || []).find(x => x.code_commune_ville === s.zone.code);
   if (ve) { autre.hidden = true; f.value = ve.ville; }
   else { autre.hidden = false; autre.textContent = s.zone.nom; f.value = "autre"; }
-  p.innerHTML = `<b>${s.zone.nom}</b> (${s.zone.nom_departement || ""}, ${s.zone.code_departement})${s.zone.etude ? " · ville de l'étude météo" : ""} · <a href="#" id="retour-villes">revenir aux 4 villes</a>`;
+  p.innerHTML = `<b>${s.zone.nom}</b> (${s.zone.nom_departement || ""}, ${s.zone.code_departement}) · <a href="#" id="retour-villes">revenir à ${libVilles()}</a>`;
   document.getElementById("retour-villes").onclick = e => { e.preventDefault(); selectionner(null); };
 }
 
+// fiche : quatre blocs, la commune comparée aux médianes des communes de son département et de France
+const LIGNES_FICHE = [
+  ["Prix", [
+    ["Prix médian au m², 2025", "prix_m2", v => nf0.format(v) + " €"],
+    ["Évolution du prix 2019-2025", "evol_prix_2019_2025_pct", v => signe(v, nf0) + " %"],
+    ["Ventes pour 1 000 habitants", "ventes_pour_1000_hab", v => nf1.format(v)],
+    ["Loyer d'annonce appartement", "loyer_m2_appartement", v => nf1.format(v) + " €/m²"],
+    ["Rendement brut appartement", "rendement_brut_appartement_pct", v => nf1.format(v) + " %"],
+    ["Rendement brut maison", "rendement_brut_maison_pct", v => nf1.format(v) + " %"]]],
+  ["Coût de détention", [
+    ["Taxe foncière (taux 2025)", "taux_tfb_pct", v => nf1.format(v) + " %"],
+    ["Hausse du taux depuis 2021", "evol_tfb_2021_2025_pts", v => signe(v, nf1) + " pt"],
+    ["Taxe ordures ménagères", "taux_teom_pct", v => nf1.format(v) + " %"],
+    ["Passoires thermiques (DPE F-G)", "part_fg_pct", v => nf0.format(v) + " %"],
+    ["Coût énergie médian d'un logement", "cout_energie_annuel_median_eur", v => nf0.format(v) + " €/an"]]],
+  ["Dynamique", [
+    ["Population 2022", "population_2022", v => nf0.format(v)],
+    ["Évolution 2016-2022", "evol_pop_2016_2022_pct_an", v => signe(v, nf2) + " %/an"],
+    ["Logements vacants", "part_vacants_pct", v => nf1.format(v) + " %"],
+    ["Résidences secondaires", "part_residences_secondaires_pct", v => nf1.format(v) + " %"],
+    ["Logements commencés / 1 000 hab.", "construction_pour_1000_hab", v => nf1.format(v) + " /an"]]],
+  ["Risques", [
+    ["Arrêtés Cat Nat depuis 1982", "arretes_catnat", v => nf0.format(v)],
+    ["… dont depuis 2015", "arretes_depuis_2015", v => nf0.format(v)],
+    ["Inondations depuis 2015", "arretes_inondation_depuis_2015", v => nf0.format(v)],
+    ["Sécheresses depuis 2015", "arretes_secheresse_depuis_2015", v => nf0.format(v)],
+    ["Ventes sur argiles (aléa moyen/fort)", "part_ventes_argile_moyen_fort_pct", v => nf0.format(v) + " %"],
+    ["Maisons vendues sur argiles", "part_maisons_argile_moyen_fort_pct", v => nf0.format(v) + " %"]]],
+];
 function rendreFiche() {
   const el = document.getElementById("fiche-contenu");
   const s = sel();
   if (!s) { el.innerHTML = `<p class="vide">Choisir une commune : recherche en haut de la page, liste « Ville » ou clic sur la carte.<br>Tout le tableau de bord s'adapte alors à la commune.</p>`; return; }
-  const a = etat.annee, ch = champPrix(), z = s.zone;
-  const r = (s.prix.find(x => x.annee === a) || {}), d = val(s.departement, a), fr = val(s.france, a);
+  const a = etat.annee, ch = champPrix(), z = s.zone, f = s.fiche || {};
+  const r = (s.prix.find(x => x.annee === a) || {});
   const rang = etat.bien === "tous" && prod() ? s.rangs[a] : null;
-  const prime = (s.prime.find(x => x.annee === a) || s.prime.find(x => x.annee === 2025) || {}).prime_estimee_eur;
-  const st = z.etude && (D.stations || []).find(x => x.ville === z.etude);
-  const ecart = ref => !prod() ? "mode prod uniquement" : r[ch] && ref ? signe((r[ch] / ref - 1) * 100, nf0) + " % (médiane " + nf0.format(ref) + " €/m²)" : "—";
-  const pic = s.prix.filter(x => x[ch] != null).sort((x, y) => y[ch] - x[ch])[0];
+  const cols = prod() ? [["Commune", f], ["Dép.", s.fiche_departement || {}], ["France", s.fiche_france || {}]] : [["Commune", f]];
+  const c = cruesSel(), cr = c.commune[0];
+  const fmt = (fn, v) => v == null ? "—" : fn(v);
   el.innerHTML = `<h3>${z.nom} <span class="sous-titre">${z.niveau === "ville" ? "ville entière · " : ""}${z.nom_departement || ""} (${z.code_departement})</span></h3>
     <div class="chiffre-cle">
       <div><b>${r[ch] ? nf0.format(r[ch]) + " €" : "—"}</b>prix médian au m² ${a}, ${libBien()}</div>
       <div><b>${evol(s.prix, a) != null ? signe(evol(s.prix, a), nf0) + " %" : "—"}</b>depuis 2019</div>
-      <div><b>${r[champVentes()] ? nf0.format(r[champVentes()]) : "—"}</b>ventes en ${a}</div>
+      <div><b>${rang ? `${rang.rang}<sup>${rang.rang === 1 ? "re" : "e"}</sup>/${rang.sur}` : r[champVentes()] ? nf0.format(r[champVentes()]) : "—"}</b>${rang ? "rang dans le département" : `ventes en ${a}`}</div>
     </div>
-    <dl class="fiche-dl">
-      <dt>Par rapport au département</dt><dd>${ecart(d)}</dd>
-      <dt>Par rapport à la France</dt><dd>${ecart(fr)}</dd>
-      <dt>Rang dans le département</dt><dd>${rang ? `${rang.rang}<sup>${rang.rang === 1 ? "re" : "e"}</sup> plus chère sur ${rang.sur} commune${rang.sur > 1 ? "s" : ""} avec un prix` : prod() ? "—" : "mode prod uniquement"}</dd>
-      <dt>Plus haut 2014-2025</dt><dd>${pic ? `${nf0.format(pic[ch])} €/m² en ${pic.annee}` + (r[ch] && pic.annee !== a ? `, soit ${signe((r[ch] / pic[ch] - 1) * 100, nf0)} % aujourd'hui` : "") : "—"}</dd>
-      <dt>Prime habitation</dt><dd>${prime ? "≈ " + eur(prime) + '<span class="etiq">estimée</span>' : "pas d'estimation (primes relevées pour 7 villes)"}</dd>
-      <dt>Météo</dt><dd>${st ? `station ${st.station}, épisodes et jours dangereux ci-dessous` : "pas de station dans l'étude (4 villes)"}</dd>
-    </dl>
-    <p class="sous">Les graphiques de la page montrent maintenant ${z.nom}${prod() ? ", comparée à son département et à la France" : ""}.</p>`;
+    <table class="fiche"><thead><tr><th></th>${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr></thead><tbody>`
+    + LIGNES_FICHE.map(([bloc, lignes]) => `<tr class="bloc-fiche"><th colspan="${cols.length + 1}">${bloc}</th></tr>`
+      + lignes.map(([lib, champ, fn]) => `<tr><td>${lib}</td>${cols.map(c => `<td>${fmt(fn, c[1][champ])}</td>`).join("")}</tr>`).join("")).join("")
+    + `<tr><td>Cours d'eau, maintenant</td><td colspan="${cols.length}">${cr ? `${STATUT[cr.statut] || cr.statut} · ${cr.station}` : c.departement.length ? "pas de station dans la commune" : "pas de mesure temps réel"}</td></tr>`
+    + `</tbody></table>
+    <p class="sous">${prod() ? "Dép. et France : médiane des communes (chaque commune compte autant). " : "Mode test : pas de comparaison département / France. "}`
+    + `${f.loyer_niveau_calcul ? `Loyer estimé au niveau « ${f.loyer_niveau_calcul} » par l'ANIL. ` : ""}Vide : donnée absente ou trop peu d'observations.</p>`;
 }
 
 // ---------- filtres ----------
@@ -1044,9 +1026,9 @@ function segment(id, cle, apres) {
   });
 }
 segment("f-bien", "bien");
-segment("f-indic", "indic", () => { const r = document.getElementById("f-annee");
+document.getElementById("f-indic").onchange = e => { etat.indic = e.target.value; const r = document.getElementById("f-annee");
   r.min = etat.indic === "evol" ? 2020 : 2014; if (etat.annee < +r.min) { etat.annee = +r.min; r.value = r.min; }
-  document.getElementById("f-annee-val").textContent = etat.annee; rendreCarte(); });
+  document.getElementById("f-annee-val").textContent = etat.annee; rendreCarte(); };
 document.getElementById("f-annee").oninput = e => { etat.annee = +e.target.value; document.getElementById("f-annee-val").textContent = etat.annee;
   rendreCarte(); rendreArr(); rendreFiche(); if (sel()) rendreVilles(); };
 document.getElementById("lien-tr").href = `${location.protocol}//${location.hostname}:8050`;
@@ -1054,13 +1036,21 @@ document.getElementById("lien-tr").href = `${location.protocol}//${location.host
 function tout() {
   Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
   Chart.defaults.color = css("--texte2");
-  [rendreVilles, rendreCarte, rendreFiche, rendrePrix, rendreBase100, rendreMensuel, rendreChaleur, rendrePrime, rendreCorr, rendreEffet, rendreArr]
+  [rendreVilles, rendreCarte, rendreFiche, rendrePrix, rendreLoyer, rendreTaxe, rendreDpe, rendreMensuel, rendreCatnat, rendreCrues, rendreArr]
     .forEach(f => { try { const r = f(); if (r && r.catch) r.catch(e => console.error(f.name, e)); } catch (e) { console.error(f.name, e); } });
 }
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", tout);
 
-fetch("/api/donnees").then(r => r.json()).then(d => {
+// temps réel : l'état des cours d'eau est relu toutes les 2 minutes (rythme du job Spark Streaming)
+setInterval(async () => { await chargerCrues(); if (D) { rendreCrues(); rendreFiche(); } }, 120000);
+
+Promise.all([fetch("/api/donnees").then(r => r.json()), chargerCrues()]).then(([d]) => {
   D = d;
+  if (d.meta.mode === "prod") VILLES = [...new Set((d.villes_etude || []).map(v => v.ville))];   // ordre : population
+  const choix = document.getElementById("f-ville");
+  choix.querySelector('option[value="toutes"]').textContent = libVilles().replace(/^l/, "L");
+  VILLES.forEach(v => choix.insertBefore(new Option(v, v), choix.querySelector('option[value="autre"]')));
+  majEntete();
   document.getElementById("meta").textContent = (d.meta.mode === "prod" ? "mode prod : toute la France" : "mode test : 4 villes")
     + ` · résultats lus dans HDFS le ${d.meta.lu_le}`;
   if (d.meta.absents.length) {

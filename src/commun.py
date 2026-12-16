@@ -24,6 +24,7 @@ s'écrivent donc "<dataset>/<table>".
 import os
 
 from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
 
 MODE = os.environ.get("ADRAI_MODE", "test").strip().lower()
 if MODE not in ("test", "prod"):
@@ -46,6 +47,10 @@ REGIONS_DVFPLUS = "*" if PROD else "{" + ",".join(REGIONS_DVFPLUS_TEST) + "}"
 
 # En prod, une table de plus de CSV_LOCAL_MAX lignes reste dans HDFS (Parquet) sans copie CSV locale
 CSV_LOCAL_MAX = 500_000
+
+# Départements des données lourdes (DPE, carte des argiles) en mode test : ceux des 4 villes.
+# À garder alignés avec DEPARTEMENTS_TEST de scripts/init.sh. En prod : tous.
+DEPARTEMENTS_TEST = ("31", "34", "35", "75")
 
 
 def session(nom):
@@ -94,3 +99,29 @@ def ecrire(df, nom, csv_local=True):
     if csv_local:
         ecrit.coalesce(1).write.mode("overwrite").option("header", True).csv(f"{LOCAL_OUT}/{nom}")
     print(f"[adrai] écrit : {nom} ({n} lignes{'' if csv_local else ', HDFS seulement'})")
+
+
+def lire_communes(spark):
+    """Référentiel de toutes les communes (arrondissements de Paris, Lyon, Marseille compris), quel que soit le mode."""
+    return lire_resultat(spark, "referentiel/communes")
+
+
+def avec_zones(df, communes):
+    """Ajoute code_zone : la commune, et aussi Paris / Lyon / Marseille entières pour leurs arrondissements.
+
+    Une ligne d'arrondissement est doublée (zone = l'arrondissement, puis zone = la ville) : agréger ensuite
+    par code_zone donne à la fois les arrondissements et les trois villes entières (75056, 69123, 13055),
+    comme les autres communes. df doit avoir une colonne code_insee.
+    """
+    villes = F.broadcast(communes.select("code_insee", "code_commune_ville"))
+    return (
+        df.join(villes, "code_insee", "left")
+        .withColumn("code_zone", F.explode(F.array_distinct(
+            F.array("code_insee", F.coalesce("code_commune_ville", "code_insee")))))
+        .drop("code_commune_ville")
+    )
+
+
+def nombre(col):
+    """Texte -> double, en acceptant la virgule décimale ("9,75")."""
+    return F.regexp_replace(F.trim(F.col(col)), ",", ".").cast("double")

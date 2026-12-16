@@ -1,13 +1,14 @@
-# Partie "prix immobiliers + primes d'assurance" (Caleb).
+# Partie "où acheter en France ?" : application Bien Placé (Caleb).
 # Docker Compose fusionne automatiquement ce fichier avec docker-compose.yml (partie météo) :
 # il AJOUTE des choses, sans modifier les services existants.
-#   - service "init" : exécute scripts/init.sh (DVF + Terralyse -> volume -> HDFS /data/raw)
+#   - service "init" : exécute scripts/init.sh (DVF+, DPE, Sitadel, loyers, taxe foncière, Cat Nat, argiles
+#     -> volume adrai_raw_data -> HDFS /data/raw, /data/staging)
 #   - monte src/ et data/processed/ dans les conteneurs Spark et Jupyter
-#   - expose le dashboard global (src/dashboard) sur le port 8051 du conteneur jupyter
+#   - expose Bien Placé (http://localhost:8051) et son tableau de bord (/tableau-de-bord), port 8051 du conteneur jupyter
 #   - transmet ADRAI_MODE (test | prod, fichier .env) à init et à jupyter
 #
 # docker compose up -d --build     (même commande qu'avant)
-# sh scripts/run_jobs.sh           (jobs Spark prix + assurance)
+# sh scripts/run_jobs.sh           (jobs Spark, temps réel Hub'Eau, application)
 
 x-projet-prix: &projet-prix
   volumes:
@@ -21,13 +22,13 @@ services:
   jupyter:
     <<: *projet-prix
     ports:
-      - "8051:8051"   # dashboard global (prix, prime, croisement, carte)
+      - "8051:8051"   # application Bien Placé + tableau de bord
     environment:
       ADRAI_MODE: ${ADRAI_MODE:-test}
 
   init:
     image: alpine:3.20
-    command: sh -c "apk add --no-cache curl unzip >/dev/null && sh /scripts/init.sh"
+    command: sh -c "apk add --no-cache curl unzip gdal-tools >/dev/null && sh /scripts/init.sh"   # gdal : rastérisation des argiles
     environment:
       DATA_DIR: /data/raw
       REF_DIR: /ref

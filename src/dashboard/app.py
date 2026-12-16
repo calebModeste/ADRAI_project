@@ -1,29 +1,36 @@
-"""Dashboard global ADRAI : prix immobiliers, prime d'assurance estimée, croisement météo, carte de France.
+"""Bien Placé (application) et tableau de bord ADRAI : où acheter en France ?
+
+Deux pages servies par le même serveur :
+    /                   Bien Placé : recherche d'une commune, fiche en langage clair, points d'attention, comparateur
+    /tableau-de-bord    tableau de bord détaillé : carte, graphiques, contrôles (page secondaire)
 
 Lit les résultats des jobs Spark directement dans HDFS (Parquet, via WebHDFS). Aucune donnée individuelle
 n'est servie : seulement des agrégats par commune, département, ville, mois ou année.
 
 Mode (ADRAI_MODE, fichier .env) :
-    test : résultats de /data/processed (4 villes de l'étude) ;
+    test : résultats de /data/processed (4 villes de l'étude, data/ref/villes.csv) ;
     prod : résultats de /data/processed/france (toutes les communes).
-Dans les deux modes, la partie "étude" (météo × prix × prime) porte sur les villes de data/ref/villes.csv.
+Vue d'accueil du tableau de bord : les 4 villes de data/ref/villes.csv en test, les 8 plus grandes villes en prod.
 
 Routes :
-    /api/donnees                     étude : 4 villes (prix, prime, croisement météo), contrôles
-    /api/france/departements         contours + prix par département et par année
-    /api/france/departement/<dep>    contours + prix par commune et par année d'un département
+    /api/app/fiche/<code>            fiche Bien Placé : indicateurs, position parmi les communes, prix, crues
+    /api/donnees                     accueil : villes de référence (prix, synthèse, taxe, Cat Nat, DPE), contrôles
+    /api/france/departements         contours + prix par département et par année + synthèse par département
+    /api/france/departement/<dep>    contours + prix par commune et par année + synthèse par commune d'un département
     /api/france/recherche?q=…        communes dont le nom commence par / contient q
-    /api/france/commune/<code>       série de prix d'une commune, comparée à son département
+    /api/france/commune/<code>       fiche d'une commune : prix, synthèse, taxe, loyers, DPE, Cat Nat
+    /api/crues                       état des cours d'eau (temps réel, Hub'Eau -> Kafka -> Spark Streaming)
 
 Lancement (conteneur jupyter) : sh scripts/run_jobs.sh dashboard  ->  http://localhost:8051
-La météo en temps réel (Kafka) reste sur le dashboard de la partie météo : http://localhost:8050
+                                                                 (tableau de bord : http://localhost:8051/tableau-de-bord)
+La partie météo (NOAA, Kafka METAR) garde son propre dashboard : http://localhost:8050
 """
 import csv
+import datetime
 import io
 import json
 import math
 import os
-import sys
 import time
 import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -44,25 +51,25 @@ PROCESSED = "/data/processed" + ("/france" if MODE == "prod" else "")
 VILLES_ETUDE = "/data/ref/villes.csv"
 DOSSIER = Path(__file__).parent
 CACHE_S = 300
+CACHE_TEMPS_REEL_S = 60
 VENTES_MIN_CONTROLE = 50   # même seuil que src/controle/qualite.py
 
-ETUDE = {   # tables de l'étude, filtrées sur les villes de l'étude (colonne code_commune_ville) si besoin
-    "prix_annuel": ("dvfplus/prix_m2_ville_annee", True),
-    "communes": ("dvfplus/prix_m2_commune_annee", True),
-    "assurance": ("assurance/prix_assurance_ville_annee", True),
-    "ville_annee": ("croisement/ville_annee", False),
-    "mensuel": ("croisement/prix_mensuel_meteo", False),
-    "episodes": ("croisement/episodes_prix", False),
-    "correlations": ("croisement/correlations", False),
-    "effet": ("croisement/effet_episodes", False),
+ETUDE = {   # tables de l'accueil, filtrées sur les villes de l'étude : (table, colonne du filtre)
+    "prix_annuel": ("dvfplus/prix_m2_ville_annee", "code_commune_ville"),
+    "communes": ("dvfplus/prix_m2_commune_annee", "code_commune_ville"),
+    "synthese": ("synthese/communes", "code_insee"),          # villes entières (75056…) et arrondissements
+    "taxe": ("fiscalite/taxe_fonciere_commune", "code_insee"),
+    "catnat": ("risques/catnat_commune_annee", "code_insee"),
+    "mensuel": ("stats_dvf/prix_mensuel_commune", "code_insee"),
+    "dpe": ("dpe/dpe_commune", "code_insee"),
 }
 
 client = InsecureClient(WEBHDFS, user="root")
 cache = {}
 
 
-def memo(cle, fn):
-    if cle not in cache or time.time() - cache[cle][0] > CACHE_S:
+def memo(cle, fn, cache_s=CACHE_S):
+    if cle not in cache or time.time() - cache[cle][0] > cache_s:
         cache[cle] = (time.time(), fn())
     return cache[cle][1]
 
@@ -70,6 +77,8 @@ def memo(cle, fn):
 def propre(v):
     if isinstance(v, float) and math.isnan(v):
         return None
+    if isinstance(v, (datetime.date, datetime.datetime)):
+        return v.isoformat()
     return v
 
 
@@ -77,7 +86,7 @@ def lignes(table):
     return [{k: propre(v) for k, v in l.items()} for l in table.to_pylist()]
 
 
-def lire_table(nom):
+def lire_table(nom, cache_s=CACHE_S):
     """Table Parquet écrite par Spark (un dossier de part-*.parquet), lue en entier via WebHDFS."""
     def lire():
         dossier = f"{PROCESSED}/{nom}"
@@ -87,26 +96,71 @@ def lire_table(nom):
                 with client.read(f"{dossier}/{f}") as r:
                     morceaux.append(pq.read_table(io.BytesIO(r.read())))
         return pa.concat_tables(morceaux) if morceaux else None
-    return memo(("table", nom), lire)
+    return memo(("table", nom), lire, cache_s)
 
 
 def filtrer(table, col, valeurs):
     return table.filter(pc.is_in(table[col], value_set=pa.array(list(valeurs), type=table.schema.field(col).type)))
 
 
+# Villes de référence de la vue d'accueil du tableau de bord. Test : celles de data/ref/villes.csv.
+# Prod : les 8 communes les plus peuplées (recensement 2022) ; 8 = nombre de couleurs distinctes d'un graphique.
+GRANDES_VILLES = ["75056", "13055", "69123", "31555", "06088", "44109", "34172", "67482"]
+
+
 def villes_etude():
     def lire():
+        if MODE == "prod":
+            t = lignes(filtrer(lire_table("referentiel/communes"), "code_commune_ville", GRANDES_VILLES))
+            return sorted(t, key=lambda l: (GRANDES_VILLES.index(l["code_commune_ville"]), l["code_insee"]))
         with client.read(VILLES_ETUDE, encoding="utf-8") as r:
             return list(csv.DictReader(r))
     return memo("villes_etude", lire)
 
 
-def lire_stations():
-    """Stations météo de la partie météo (work/config.py, lu sans modification)."""
+dernier_etat_crues = {"stations": [], "maj": None}
+
+
+def crues():
+    """État des stations Hub'Eau (job temps réel). Vide si le flux n'a pas encore tourné.
+
+    Spark Streaming réécrit la table à chaque micro-lot : lue pendant l'écriture, elle est vide ou absente.
+    On garde alors le dernier état complet.
+    """
+    global dernier_etat_crues
     try:
-        sys.path.append("/home/jovyan/work")
-        from config import VILLES
-        return [{"ville": v, "station": s["station"], "lat": s["lat"], "lon": s["lon"]} for v, s in VILLES.items()]
+        etat = lignes(lire_table("temps_reel/crues_stations", CACHE_TEMPS_REEL_S))
+    except Exception:
+        cache.pop(("table", "temps_reel/crues_stations"), None)
+        return dernier_etat_crues
+    if not etat:
+        cache.pop(("table", "temps_reel/crues_stations"), None)
+        return dernier_etat_crues
+    for l in etat:
+        if l.get("derniere_mesure") is not None:
+            l["derniere_mesure"] = str(l["derniere_mesure"])[:16]
+    dernier_etat_crues = {"stations": etat, "maj": max((l["derniere_mesure"] for l in etat if l.get("derniere_mesure")), default=None)}
+    return dernier_etat_crues
+
+
+def ligne(nom, col, valeur):
+    try:
+        l = lignes(filtrer(lire_table(nom), col, [valeur]))
+        return l[0] if l else None
+    except Exception:
+        return None
+
+
+def france_synthese():
+    try:
+        return (lignes(lire_table("synthese/france")) or [None])[0]
+    except Exception:
+        return None
+
+
+def lignes_de(nom, col, valeurs):
+    try:
+        return lignes(filtrer(lire_table(nom), col, valeurs))
     except Exception:
         return []
 
@@ -122,14 +176,19 @@ def ecart_moyen(table, col):
 def donnees_etude():
     out, absents = {}, []
     codes = {v["code_commune_ville"] for v in villes_etude()}
-    for cle, (nom, filtre) in ETUDE.items():
+    zones = codes | {v["code_insee"] for v in villes_etude()}
+    for cle, (nom, col) in ETUDE.items():
         try:
-            t = lire_table(nom)
-            out[cle] = lignes(filtrer(t, "code_commune_ville", codes) if filtre else t)
+            out[cle] = lignes(filtrer(lire_table(nom), col, codes if col == "code_commune_ville" else zones))
         except Exception as e:
             out[cle] = None
             absents.append(f"{nom} ({type(e).__name__})")
-    out["stations"] = lire_stations()
+    for cle, nom in (("synthese_france", "synthese/france"), ("synthese_departements", "synthese/departements")):
+        try:
+            out[cle] = lignes(lire_table(nom))
+        except Exception as e:
+            out[cle] = None
+            absents.append(f"{nom} ({type(e).__name__})")
     out["villes_etude"] = villes_etude()
     controle = {}
     for cle, nom, col in [("ecart_terralyse_pct", "dvf/controle_terralyse", "ecart_pct"),
@@ -161,15 +220,19 @@ def collection(table, proprietes):
 def france_departements():
     contours = lire_table("referentiel/contours_departements")
     prix = lire_table("dvfplus/prix_m2_departement_annee")
+    synthese = lignes(lire_table("synthese/departements"))
     return ('{"contours":' + collection(contours, ["code_departement", "nom_departement"])
-            + ',"prix":' + json.dumps(lignes(prix), ensure_ascii=False) + "}")
+            + ',"prix":' + json.dumps(lignes(prix), ensure_ascii=False)
+            + ',"synthese":' + json.dumps(synthese, ensure_ascii=False) + "}")
 
 
 def france_departement(dep):
     contours = filtrer(lire_table("referentiel/contours_communes"), "code_departement", [dep])
     prix = filtrer(lire_table("dvfplus/prix_m2_commune_annee"), "code_departement", [dep])
+    synthese = lignes_de("synthese/communes", "code_departement", [dep])
     return ('{"contours":' + collection(contours, ["code_insee", "nom"])
-            + ',"prix":' + json.dumps(lignes(prix), ensure_ascii=False) + "}")
+            + ',"prix":' + json.dumps(lignes(prix), ensure_ascii=False)
+            + ',"synthese":' + json.dumps([l for l in synthese if l["niveau"] == "commune"], ensure_ascii=False) + "}")
 
 
 def sans_accents(s):
@@ -194,6 +257,13 @@ def index_communes():
         for l in lire_table("dvfplus/prix_m2_ville_annee").select(["code_commune_ville", "ville", "code_departement", "ventes"]).to_pylist():
             if l["code_commune_ville"] not in zones or zones[l["code_commune_ville"]]["nom"] == l["ville"]:
                 ajouter(l["code_commune_ville"], l["ville"], l["code_departement"], 0 if l["code_commune_ville"] in zones else l["ventes"])
+        try:   # communes sans prix publié (trop peu de ventes) : présentes dans la synthèse
+            for l in lire_table("synthese/communes").select(["code_insee", "nom", "code_departement", "population_2022"]).to_pylist():
+                if l["code_insee"] not in zones:
+                    ajouter(l["code_insee"], l["nom"], l["code_departement"], 0)
+                    zones[l["code_insee"]]["poids"] = (l["population_2022"] or 0) / 100
+        except Exception:
+            pass
         # les communes où l'on vend le plus d'abord (Nantes avant Nant)
         return sorted(zones.values(), key=lambda z: -z["poids"])
     return memo("index_communes", construire)
@@ -240,7 +310,10 @@ def commune(code):
         mensuel = sorted(lignes(mensuel), key=lambda l: l["annee_mois"])
     except Exception:
         mensuel = []
-    prime = lignes(filtrer(lire_table("assurance/prix_assurance_ville_annee"), "code_commune_ville", [ville])) if ville else []
+    # sources publiées pour la ville entière seulement (taxe foncière de Paris…) : repli sur code_commune_ville
+    codes = [code] + ([ville] if ville and ville != code else [])
+    taxe = lignes_de("fiscalite/taxe_fonciere_commune", "code_insee", [code]) or lignes_de(
+        "fiscalite/taxe_fonciere_commune", "code_insee", codes[1:])
     return {
         "zone": {"code": code, "nom": p0["nom"], "niveau": niveau, "code_departement": dep,
                  "nom_departement": noms_dep.get(dep), "code_commune_ville": ville, "etude": etude.get(ville)},
@@ -248,8 +321,82 @@ def commune(code):
         "departement": lignes(filtrer(lire_table("dvfplus/prix_m2_departement_annee"), "code_departement", [dep])),
         "france": lignes(lire_table("dvfplus/prix_m2_france_annee")),
         "mensuel": mensuel, "rangs": rangs, "nom_departement": noms_dep.get(dep),
-        "prime": [{"annee": l["annee"], "prime_estimee_eur": l["prime_estimee_eur"]} for l in prime
-                  if l.get("prime_estimee_eur") is not None],
+        "fiche": ligne("synthese/communes", "code_insee", code),
+        "fiche_departement": ligne("synthese/departements", "code_departement", dep),
+        "fiche_france": france_synthese(),
+        "taxe": sorted(taxe, key=lambda l: l["annee"]),
+        "loyers": sorted(lignes_de("loyers/loyers_commune", "code_insee", [code]), key=lambda l: (l["annee"], l["type_logement"])),
+        "dpe": ligne("dpe/dpe_commune", "code_insee", code),
+        "catnat": lignes_de("risques/catnat_commune_annee", "code_insee", [code]),
+    }
+
+
+# Indicateurs de la fiche Bien Placé : position de la commune parmi toutes les communes (France, département)
+INDICATEURS_APP = [
+    "prix_m2", "prix_m2_appartement", "prix_m2_maison", "evol_prix_2019_2025_pct", "ventes_pour_1000_hab",
+    "loyer_m2_appartement", "rendement_brut_appartement_pct", "rendement_brut_maison_pct",
+    "taux_tfb_pct", "evol_tfb_2021_2025_pts", "taux_teom_pct", "part_fg_pct", "cout_energie_annuel_median_eur",
+    "population_2022", "evol_pop_2016_2022_pct_an", "part_vacants_pct", "part_residences_secondaires_pct",
+    "construction_pour_1000_hab", "arretes_catnat", "arretes_depuis_2015", "arretes_inondation_depuis_2015",
+    "arretes_secheresse_depuis_2015", "part_ventes_argile_moyen_fort_pct", "part_maisons_argile_moyen_fort_pct",
+]
+
+
+def distributions():
+    """Valeurs triées de chaque indicateur, sur les communes (pas les villes entières), France et par département."""
+    def construire():
+        t = lire_table("synthese/communes")
+        t = t.filter(pc.equal(t["niveau"], "commune"))
+        deps = t["code_departement"].to_pylist()
+        out = {"france": {}, "dep": {}}
+        for ind in INDICATEURS_APP:
+            if ind not in t.column_names:
+                continue
+            vals = t[ind].to_pylist()
+            out["france"][ind] = sorted(v for v in vals if v is not None)
+            par_dep = {}
+            for d, v in zip(deps, vals):
+                if v is not None:
+                    par_dep.setdefault(d, []).append(v)
+            out["dep"][ind] = {d: sorted(v) for d, v in par_dep.items()}
+        return out
+    return memo("distributions", construire)
+
+
+def position(valeurs, v):
+    """Part des communes (en %) dont la valeur est strictement inférieure, et médiane."""
+    if v is None or not valeurs:
+        return None
+    from bisect import bisect_left, bisect_right
+    rang = (bisect_left(valeurs, v) + bisect_right(valeurs, v)) / 2   # ex aequo : au milieu
+    return {"pct": round(rang * 100 / len(valeurs)), "mediane": valeurs[len(valeurs) // 2], "n": len(valeurs)}
+
+
+def fiche_app(code):
+    f = ligne("synthese/communes", "code_insee", code)
+    if not f:
+        return None
+    dist = distributions()
+    noms_dep = {l["code_departement"]: l["nom_departement"] for l in lignes(lire_table("referentiel/departements"))}
+    dep = f["code_departement"]
+    positions = {ind: {"france": position(dist["france"].get(ind, []), f.get(ind)),
+                       "departement": position(dist["dep"].get(ind, {}).get(dep, []), f.get(ind))}
+                 for ind in INDICATEURS_APP if f.get(ind) is not None}
+    prix = lignes_de("dvfplus/prix_m2_commune_annee", "code_insee", [code]) if f["niveau"] == "commune" else \
+        lignes_de("dvfplus/prix_m2_ville_annee", "code_commune_ville", [code])
+    return {
+        "mode": MODE, "fiche": f, "nom_departement": noms_dep.get(dep), "positions": positions,
+        "communes_comparees": len(dist["france"].get("prix_m2", [])) or None,
+        "prix": sorted(({"annee": l["annee"], "prix_m2": l["prix_m2_median"], "ventes": l["ventes"]} for l in prix),
+                       key=lambda l: l["annee"]),
+        "prix_departement": sorted(({"annee": l["annee"], "prix_m2": l["prix_m2_median"]} for l in
+                                    lignes_de("dvfplus/prix_m2_departement_annee", "code_departement", [dep])), key=lambda l: l["annee"]),
+        "prix_france": sorted(({"annee": l["annee"], "prix_m2": l["prix_m2_median"]} for l in
+                               lignes(lire_table("dvfplus/prix_m2_france_annee"))), key=lambda l: l["annee"]),
+        "taxe": sorted(({"annee": l["annee"], "taux_tfb_pct": l["taux_tfb_pct"]} for l in
+                        lignes_de("fiscalite/taxe_fonciere_commune", "code_insee", [code])
+                        or lignes_de("fiscalite/taxe_fonciere_commune", "code_insee", [f.get("code_commune_ville")])),
+                       key=lambda l: l["annee"]),
     }
 
 
@@ -270,7 +417,12 @@ class Handler(BaseHTTPRequestHandler):
         chemin, params = url.path, parse_qs(url.query)
         try:
             if chemin in ("/", "/index.html"):
-                return self.envoyer(200, (DOSSIER / "index.html").read_bytes(), "text/html")
+                return self.envoyer(200, (DOSSIER / "bien_place.html").read_bytes(), "text/html")
+            if chemin in ("/tableau-de-bord", "/tableau-de-bord/"):
+                return self.envoyer(200, (DOSSIER / "tableau_de_bord.html").read_bytes(), "text/html")
+            if chemin.startswith("/api/app/fiche/"):
+                f = fiche_app(chemin.rsplit("/", 1)[1])
+                return self.json(f) if f else self.envoyer(404, '{"erreur": "commune inconnue"}')
             if chemin == "/api/sante":
                 return self.json({"ok": True, "mode": MODE})
             if chemin == "/api/donnees":
@@ -280,6 +432,8 @@ class Handler(BaseHTTPRequestHandler):
             if chemin.startswith("/api/france/departement/"):
                 dep = chemin.rsplit("/", 1)[1]
                 return self.json(memo(("departement", dep), lambda: france_departement(dep)))
+            if chemin == "/api/crues":
+                return self.json(crues())
             if chemin == "/api/france/recherche":
                 return self.json(recherche(params.get("q", [""])[0]))
             if chemin.startswith("/api/france/commune/"):
