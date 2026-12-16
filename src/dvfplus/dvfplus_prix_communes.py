@@ -6,14 +6,14 @@ Il prolonge les séries de dvf_prix_communes.py (DVF Etalab, 2021-2025 seulement
 Entrées (HDFS) :
     /data/staging/dvfplus/region=*/*.csv         CSV extraits des archives Cerema (séparateur |)
     /data/ref/villes.csv                          périmètre
-    /data/processed/prix_m2_commune_annee         résultat DVF Etalab, pour contrôle sur 2021-2025
+    /data/processed/dvf/prix_m2_commune_annee     résultat DVF Etalab, pour contrôle sur 2021-2025
     /data/raw/terralyse/...series...csv           agrégat Terralyse, pour contrôle
 
-Sorties :
-    prix_m2_dvfplus_commune_annee   (HDFS Parquet + CSV local)
-    prix_m2_dvfplus_ville_annee     (HDFS Parquet + CSV local)
-    controle_dvfplus                (HDFS Parquet + CSV local) : écarts avec DVF Etalab et Terralyse
-    ventes_dvfplus                  (HDFS Parquet UNIQUEMENT) : une ligne par vente retenue, avec x/y Lambert 93,
+Sorties (HDFS /data/processed/dvfplus/ en Parquet + CSV dans data/processed/dvfplus/) :
+    prix_m2_commune_annee
+    prix_m2_ville_annee
+    controle    écarts avec DVF Etalab et Terralyse
+    ventes      (HDFS Parquet UNIQUEMENT) : une ligne par vente retenue, avec x/y Lambert 93,
                                     pour croiser plus tard avec des zonages de risque. Données individuelles :
                                     jamais exportées hors de HDFS ni publiées.
 
@@ -67,15 +67,15 @@ def main():
     ventes = ventes_dvfplus(spark, villes.select("code_insee")).cache()
 
     # Données individuelles : HDFS seulement, jamais de CSV local
-    ecrire(ventes.join(villes, "code_insee"), "ventes_dvfplus", csv_local=False)
+    ecrire(ventes.join(villes, "code_insee"), "dvfplus/ventes", csv_local=False)
 
     par_commune = agreger(ventes, "code_insee").join(villes, "code_insee", "left").orderBy("code_insee", "annee")
-    ecrire(par_commune, "prix_m2_dvfplus_commune_annee")
+    ecrire(par_commune, "dvfplus/prix_m2_commune_annee")
     par_ville = agreger_par_ville(ventes, villes)
-    ecrire(par_ville, "prix_m2_dvfplus_ville_annee")
+    ecrire(par_ville, "dvfplus/prix_m2_ville_annee")
 
     # Contrôle : même commune, même année, avec DVF Etalab (2021-2025) et Terralyse (2014-2025)
-    etalab = lire_resultat(spark, "prix_m2_commune_annee").select(
+    etalab = lire_resultat(spark, "dvf/prix_m2_commune_annee").select(
         "code_insee", "annee", F.col("prix_m2_median").alias("prix_m2_dvf_etalab")
     )
     terralyse = lire_csv(spark, f"{RAW}/terralyse/prix-immobilier-communes-series-2014-2025.csv").select(
@@ -90,7 +90,7 @@ def main():
         .withColumn("ecart_terralyse_pct", ecart_pct("prix_m2_median", "prix_m2_terralyse"))
         .orderBy("code_insee", "annee")
     )
-    ecrire(controle, "controle_dvfplus")
+    ecrire(controle, "dvfplus/controle")
     controle.select(
         F.count("ecart_dvf_etalab_pct").alias("n_vs_etalab"),
         F.round(F.avg(F.abs("ecart_dvf_etalab_pct")), 2).alias("ecart_moy_etalab_pct"),

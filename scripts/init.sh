@@ -108,8 +108,10 @@ for item in $DVFPLUS_FILES; do
         hdfs_put "$f" "/data/staging/dvfplus/region=$region/$(basename "$f")"
     done
 done
-for f in "$REF_DIR"/*.csv; do
-    hdfs_put "$f" "/data/ref/$(basename "$f")"
+# Tables de référence : même arborescence que data/ref/ du dépôt (villes.csv, assurance/*.csv)
+for f in "$REF_DIR"/*.csv "$REF_DIR"/*/*.csv; do
+    [ -f "$f" ] || continue
+    hdfs_put "$f" "/data/ref/${f#"$REF_DIR"/}"
 done
 
 log "terminé"

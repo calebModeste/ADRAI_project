@@ -10,9 +10,9 @@ Cette partie réutilise l'infrastructure du projet (HDFS, Spark master + 2 worke
 data.gouv.fr + Box Cerema ──(scripts/init.sh, conteneur "init")──> volume adrai_raw_data ──(WebHDFS)──> HDFS /data/raw
                                                                     (CSV extraits des zips) HDFS /data/staging
                                                                                               │
-                              Spark (src/prix, src/assurance), lancé depuis jupyter <─────────┘
+                              Spark (src/<dataset>/), lancé depuis jupyter       <─────────┘
                                                   │
-                             HDFS /data/processed (Parquet)  +  data/processed/ (CSV)
+                             HDFS /data/processed/<dataset>/ (Parquet) + data/processed/<dataset>/ (CSV)
 ```
 
 ## Lancer
@@ -32,28 +32,29 @@ scripts/init.sh                  téléchargement DVF, DVF+, Statistiques DVF, T
 scripts/run_jobs.sh              lance les jobs Spark puis le contrôle qualité ; s'arrête à la première erreur
 src/commun.py                    configuration (variables d'environnement), chemins HDFS, lecture / écriture
 src/prix/methode.py              méthode de calcul du prix au m² (seuils, agrégation), commune à DVF et DVF+
-src/prix/dvf_prix_communes.py    Spark : médiane €/m² 2021-2025 depuis DVF Etalab brut, contrôle Terralyse
-src/prix/stats_dvf_mensuel.py    Spark : séries mensuelles Etalab (ville, arrondissement, section cadastrale)
-src/prix/dvfplus_prix_communes.py  Spark : médiane €/m² 2014-2026 depuis DVF+ (Cerema), contrôle DVF Etalab
+src/dvf/dvf_prix_communes.py     Spark : médiane €/m² 2021-2025 depuis DVF Etalab brut, contrôle Terralyse
+src/stats_dvf/stats_dvf_mensuel.py  Spark : séries mensuelles Etalab (ville, arrondissement, section cadastrale)
+src/dvfplus/dvfplus_prix_communes.py  Spark : médiane €/m² 2014-2026 depuis DVF+ (Cerema), contrôle DVF Etalab
 src/assurance/prime_estimee.py   Spark : prime estimée par ville et année, croisée avec les prix
 src/controle/qualite.py          Spark : contrôle qualité des résultats (échoue si une règle n'est pas respectée)
-data/ref/                        tables saisies à la main, sources dans data/ref/SOURCES.md
+data/ref/villes.csv              périmètre (codes INSEE), commun à tous les datasets
+data/ref/assurance/              tables assurance saisies à la main, sources dans data/ref/assurance/SOURCES.md
 ```
 
 ## Sorties
 
-| Table (HDFS `/data/processed/`) | Clé | Contenu |
+| Table (HDFS `/data/processed/<dataset>/<table>`) | Clé | Contenu |
 |---|---|---|
-| `prix_m2_commune_annee` | code INSEE × année (arrondissements à Paris) | médianes €/m² (tout, appartements, maisons, neuf), nombres de ventes |
-| `prix_m2_ville_annee` | code de la ville entière (75056 pour Paris) × année | idem, à l'échelle de la ville : clé de jointure avec CatNat/météo |
-| `controle_terralyse` | code INSEE × année | écart entre notre médiane et celle de Terralyse (écart moyen 0,64 %, max 2 % sur les 4 villes) |
-| `prix_mensuel_commune` | ville entière et arrondissements × mois | Statistiques DVF d'Etalab : ventes, médiane et moyenne €/m², juillet 2021 - juin 2026 |
-| `prix_mensuel_section` | section cadastrale × mois | idem, à l'échelle du sous-quartier (pour croiser plus tard avec des zonages de risque) |
-| `prix_m2_dvfplus_commune_annee` | code INSEE × année, **2014 - 2026** | même calcul depuis DVF+ (2026 = 1er semestre) |
-| `prix_m2_dvfplus_ville_annee` | ville entière × année, 2014 - 2026 | idem, à l'échelle de la ville |
-| `controle_dvfplus` | code INSEE × année | écart DVF+ / DVF Etalab (0,07 % en moyenne sur 2021-2025) et DVF+ / Terralyse |
-| `ventes_dvfplus` | une ligne par vente | prix, surface, type, coordonnées Lambert 93 : **HDFS seulement**, données individuelles jamais exportées |
-| `prix_assurance_ville_annee` | ville × année, 2019 - 2026 | prix (DVF+), indice national des primes, prime estimée, évolutions depuis 2019 (base de l'indice) |
+| `dvf/prix_m2_commune_annee` | code INSEE × année (arrondissements à Paris) | médianes €/m² (tout, appartements, maisons, neuf), nombres de ventes |
+| `dvf/prix_m2_ville_annee` | code de la ville entière (75056 pour Paris) × année | idem, à l'échelle de la ville : clé de jointure avec CatNat/météo |
+| `dvf/controle_terralyse` | code INSEE × année | écart entre notre médiane et celle de Terralyse (écart moyen 0,64 %, max 2 % sur les 4 villes) |
+| `stats_dvf/prix_mensuel_commune` | ville entière et arrondissements × mois | Statistiques DVF d'Etalab : ventes, médiane et moyenne €/m², juillet 2021 - juin 2026 |
+| `stats_dvf/prix_mensuel_section` | section cadastrale × mois | idem, à l'échelle du sous-quartier (pour croiser plus tard avec des zonages de risque) |
+| `dvfplus/prix_m2_commune_annee` | code INSEE × année, **2014 - 2026** | même calcul depuis DVF+ (2026 = 1er semestre) |
+| `dvfplus/prix_m2_ville_annee` | ville entière × année, 2014 - 2026 | idem, à l'échelle de la ville |
+| `dvfplus/controle` | code INSEE × année | écart DVF+ / DVF Etalab (0,07 % en moyenne sur 2021-2025) et DVF+ / Terralyse |
+| `dvfplus/ventes` | une ligne par vente | prix, surface, type, coordonnées Lambert 93 : **HDFS seulement**, données individuelles jamais exportées |
+| `assurance/prix_assurance_ville_annee` | ville × année, 2019 - 2026 | prix (DVF+), indice national des primes, prime estimée, évolutions depuis 2019 (base de l'indice) |
 
 ## Contrôle qualité
 
@@ -65,12 +66,14 @@ tables non vides, clés uniques, prix pour chaque ville de 2014 à 2025, médian
 
 - **Chemins HDFS** sous `/data` (la partie météo utilise `/noaa`) : `raw` = fichiers tels que téléchargés,
   `staging` = fichiers extraits des archives, `ref` = tables saisies à la main, `processed` = résultats Parquet.
+  **Un sous-dossier par dataset** partout (`dvf`, `dvfplus`, `stats_dvf`, `terralyse`, `assurance`), dans `src/`,
+  dans HDFS et dans `data/processed/`. Les fichiers de la partie météo sont dans `work/` (doc : `work/README.md`).
 - **Clés** : `code_insee` (5 caractères, lu en texte) et `annee` ; `code_commune_ville` (75056 pour Paris) et
   le nom `ville` (identique à `work/config.py`) pour joindre avec la météo.
 - **Configuration** : variables d'environnement lues dans `src/commun.py` (`HDFS_URL`, `ADRAI_LOCAL_OUT`) ;
   seuils de la méthode prix dans `src/prix/methode.py`, nulle part ailleurs.
 - **Ajouter une ville** : une ligne par code INSEE dans `data/ref/villes.csv`, sa prime dans
-  `data/ref/assurance_prix_villes.csv`, et la région DVF+ correspondante dans `DVFPLUS_FILES` (`scripts/init.sh`).
+  `data/ref/assurance/prix_villes.csv`, et la région DVF+ correspondante dans `DVFPLUS_FILES` (`scripts/init.sh`).
 - **Données individuelles** (une ligne par vente) : HDFS seulement (`ecrire(..., csv_local=False)`), jamais publiées.
 - **Fins de ligne** : LF partout (`.gitattributes`), les scripts tournent dans des conteneurs Linux.
 
@@ -82,7 +85,7 @@ Une vente = un acte DVF ; on garde les actes portant sur un seul logement (maiso
 
 Il n'existe pas de série ouverte de prime par ville. La prime est **estimée** :
 `prime_estimee(ville, année) = prime_moyenne_ville(2025) × indice_national(année) / indice_national(2025)`.
-Toutes les lignes portent `est_estimation = true`. Sources et limites : [data/ref/SOURCES.md](../data/ref/SOURCES.md).
+Toutes les lignes portent `est_estimation = true`. Sources et limites : [data/ref/assurance/SOURCES.md](../data/ref/assurance/SOURCES.md).
 
 ## Sources
 

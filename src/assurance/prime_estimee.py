@@ -7,11 +7,11 @@ jamais une donnée observée (colonne est_estimation = true dans toutes les lign
     coef_prime_ville        = prime_moyenne_ville(a_ref) / moyenne_nationale(a_ref)
 
 Entrées (HDFS) :
-    /data/ref/assurance_indice_national.csv   indice base 100 (2019), Le Comparateur Assurance
-    /data/ref/assurance_prix_villes.csv       prime moyenne par ville (instantané), même source
-    /data/processed/prix_m2_dvfplus_ville_annee   produit par src/prix/dvfplus_prix_communes.py (2014-2026)
+    /data/ref/assurance/indice_national.csv   indice base 100 (2019), Le Comparateur Assurance
+    /data/ref/assurance/prix_villes.csv       prime moyenne par ville (instantané), même source
+    /data/processed/dvfplus/prix_m2_ville_annee   produit par src/dvfplus/dvfplus_prix_communes.py (2014-2026)
 
-Sortie (HDFS Parquet + CSV local) :
+Sortie (HDFS /data/processed/assurance/ en Parquet + CSV dans data/processed/assurance/) :
     prix_assurance_ville_annee   clé code_commune_ville × annee
 """
 
@@ -32,11 +32,11 @@ ANNEE_PARTIELLE = 2026      # DVF+ ne couvre que le 1er semestre 2026
 def main():
     spark = session("prime-estimee")
 
-    indice = lire_csv(spark, f"{REF}/assurance_indice_national.csv").select(
+    indice = lire_csv(spark, f"{REF}/assurance/indice_national.csv").select(
         F.col("annee").cast("int").alias("annee"),
         F.col("indice_prime_national").cast("double").alias("indice_prime_national"),
     )
-    villes = lire_csv(spark, f"{REF}/assurance_prix_villes.csv").select(
+    villes = lire_csv(spark, f"{REF}/assurance/prix_villes.csv").select(
         "code_commune_ville",
         F.col("prime_moyenne_ville_eur").cast("double").alias("prime_ref_eur"),
         F.col("moyenne_nationale_eur").cast("double").alias("moyenne_nationale_eur"),
@@ -46,7 +46,7 @@ def main():
     indice_ref = indice.select(
         F.col("annee").alias("annee_ref"), F.col("indice_prime_national").alias("indice_ref")
     )
-    prix = lire_resultat(spark, "prix_m2_dvfplus_ville_annee").where(
+    prix = lire_resultat(spark, "dvfplus/prix_m2_ville_annee").where(
         F.col("annee") >= PREMIERE_ANNEE
     )
 
@@ -84,7 +84,7 @@ def main():
         .orderBy("ville", "annee")
     )
 
-    ecrire(table, "prix_assurance_ville_annee")
+    ecrire(table, "assurance/prix_assurance_ville_annee")
     table.show(60, truncate=False)
     spark.stop()
 

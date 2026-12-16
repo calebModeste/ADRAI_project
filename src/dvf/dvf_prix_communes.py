@@ -5,7 +5,7 @@ Entrées (HDFS) :
     /data/ref/villes.csv                  périmètre (codes INSEE, arrondissements de Paris compris)
     /data/raw/terralyse/...series...csv   agrégat Terralyse, pour contrôler nos chiffres
 
-Sorties (HDFS /data/processed en Parquet + copie CSV dans data/processed/) :
+Sorties (HDFS /data/processed/dvf/ en Parquet + copie CSV dans data/processed/dvf/) :
     prix_m2_commune_annee   clé code_insee × annee (arrondissements pour Paris)
     prix_m2_ville_annee     clé code_commune_ville × annee (Paris = 75056), pour joindre avec la météo
     controle_terralyse      écart entre notre médiane et celle de Terralyse
@@ -91,8 +91,8 @@ def main():
     if not france:
         par_commune = par_commune.join(villes, "code_insee", "left")
     par_commune = par_commune.orderBy("code_insee", "annee")
-    ecrire(par_commune, "prix_m2_commune_annee")
-    ecrire(agreger_par_ville(ventes, villes), "prix_m2_ville_annee")
+    ecrire(par_commune, "dvf/prix_m2_commune_annee")
+    ecrire(agreger_par_ville(ventes, villes), "dvf/prix_m2_ville_annee")
 
     terralyse = lire_csv(spark, f"{RAW}/terralyse/prix-immobilier-communes-series-2014-2025.csv").select(
         "code_insee",
@@ -106,7 +106,7 @@ def main():
         .withColumn("ecart_pct", ecart_pct("prix_m2_median", "prix_m2_terralyse"))
         .orderBy("code_insee", "annee")
     )
-    ecrire(controle, "controle_terralyse")
+    ecrire(controle, "dvf/controle_terralyse")
     controle.select(
         F.count("*").alias("lignes"),
         F.round(F.avg(F.abs("ecart_pct")), 2).alias("ecart_abs_moyen_pct"),

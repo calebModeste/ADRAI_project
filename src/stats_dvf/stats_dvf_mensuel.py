@@ -1,7 +1,7 @@
 """Séries MENSUELLES de prix au m² pour le périmètre, depuis les Statistiques DVF d'Etalab.
 
 Source : https://www.data.gouv.fr/datasets/statistiques-dvf (fichier stats_dvf.csv, ~3,6 M lignes),
-calculé par Etalab sur les mêmes DVF que src/prix/dvf_prix_communes.py, de juillet 2021 à juin 2026.
+calculé par Etalab sur les mêmes DVF que src/dvf/dvf_prix_communes.py, de juillet 2021 à juin 2026.
 
 Intérêt par rapport au calcul annuel :
     - le pas mensuel permet de regarder les prix et les ventes avant / après un épisode météo daté ;
@@ -11,7 +11,7 @@ Différences de méthode avec dvf_prix_communes.py (à ne pas mélanger dans un 
     Etalab garde aussi la VEFA (neuf) et les adjudications, et ne filtre pas les surfaces / prix extrêmes.
 
 Entrées (HDFS) : /data/raw/stats_dvf/stats_dvf.csv, /data/ref/villes.csv
-Sorties (HDFS Parquet + CSV local) :
+Sorties (HDFS /data/processed/stats_dvf/ en Parquet + CSV dans data/processed/stats_dvf/) :
     prix_mensuel_commune   ville entière (75056…) et arrondissements × mois
     prix_mensuel_section   sections cadastrales des communes du périmètre × mois
 """
@@ -66,7 +66,7 @@ def main():
         )
         .orderBy("ville", "niveau", "code_insee", "annee_mois")
     )
-    ecrire(communes, "prix_mensuel_commune")
+    ecrire(communes, "stats_dvf/prix_mensuel_commune")
 
     sections = (
         stats.where(F.col("echelle_geo") == "section")
@@ -77,7 +77,7 @@ def main():
         )
         .orderBy("ville", "code_section", "annee_mois")
     )
-    ecrire(sections, "prix_mensuel_section")
+    ecrire(sections, "stats_dvf/prix_mensuel_section")
 
     # Aperçu : ventes et médiane par ville entière et par an (moyenne des médianes mensuelles, pour lecture)
     (

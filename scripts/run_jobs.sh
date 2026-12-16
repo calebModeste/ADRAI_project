@@ -33,9 +33,9 @@ submit() {
 
 job() {
     case "$1" in
-        dvf)       submit prix/dvf_prix_communes.py ;;
-        stats)     submit prix/stats_dvf_mensuel.py ;;
-        dvfplus)   submit prix/dvfplus_prix_communes.py ;;   # utilise le résultat de "dvf" pour son contrôle
+        dvf)       submit dvf/dvf_prix_communes.py ;;
+        stats)     submit stats_dvf/stats_dvf_mensuel.py ;;
+        dvfplus)   submit dvfplus/dvfplus_prix_communes.py ;;   # utilise le résultat de "dvf" pour son contrôle
         assurance) submit assurance/prime_estimee.py ;;       # utilise le résultat de "dvfplus"
         qualite)   submit controle/qualite.py ;;
         *) echo "Job inconnu : $1 (dvf | stats | dvfplus | assurance | qualite)" >&2; exit 2 ;;
@@ -47,4 +47,4 @@ if [ $# -gt 0 ]; then
 else
     for j in dvf stats dvfplus assurance qualite; do job "$j"; done
 fi
-echo "Résultats : HDFS /data/processed/ (Parquet) et data/processed/ (CSV)"
+echo "Résultats : HDFS /data/processed/<dataset>/ (Parquet) et data/processed/<dataset>/ (CSV)"
