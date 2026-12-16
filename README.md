@@ -20,18 +20,39 @@ Projet de groupe réalisé dans le cadre du Master IA (module Spark).
 | Outil                  | Usage                            |
 | ---------------------- | -------------------------------- |
 | Apache Spark / PySpark | Traitement distribué des données |
+| HDFS                   | Stockage distribué des fichiers bruts, CSV et résultats |
+| Apache Kafka           | Ingestion des données temps réel |
+| Docker Compose         | Lancement de toute l'architecture |
 | Python                 | Analyse, modélisation            |
 | Spark MLlib            | Modèles de machine learning      |
 | Jupyter Notebook       | Exploration et restitution       |
 
 ## Structure du projet
 
-```
+```text
 ADRAI_project/
-├── data/            # Données brutes et transformées (non versionnées)
-├── notebooks/       # Exploration et analyses
-├── src/             # Code source (ingestion, traitement, modèles)
-├── docs/            # Documentation et rapport
+├── docker-compose.yml           # HDFS, Spark (master + 2 workers), Kafka, Jupyter
+├── docker-compose.override.yml  # ajoute le service init (données immobilières et assurance)
+├── docker/                      # image Spark + Jupyter
+├── work/                        # partie météo (NOAA) : code, notebook, temps réel, dashboard
+│   └── README.md                # documentation de la partie météo
+├── src/                         # partie immobilier + assurance, un dossier par dataset
+│   ├── dvf/                     # DVF Etalab (2021-2025)
+│   ├── dvfplus/                 # DVF+ Cerema (2014-2026)
+│   ├── stats_dvf/               # Statistiques DVF Etalab (mensuel)
+│   ├── assurance/               # prime d'assurance estimée
+│   ├── prix/                    # méthode de calcul du prix au m² (commune DVF / DVF+)
+│   ├── controle/                # contrôle qualité
+│   └── commun.py                # configuration et chemins HDFS
+├── scripts/
+│   ├── init.sh                  # téléchargement des données -> volume -> HDFS
+│   └── run_jobs.sh              # lance les jobs Spark immobilier + assurance
+├── data/
+│   ├── ref/                     # tables saisies à la main (versionnées), dont ref/assurance/
+│   ├── raw/                     # non versionné
+│   └── processed/               # résultats CSV par dataset (non versionné)
+├── docs/                        # sujet, brief, documentation de la partie immobilier + assurance
+├── members.md
 └── README.md
 ```
 
@@ -40,16 +61,38 @@ ADRAI_project/
 ```bash
 git clone https://github.com/calebModeste/ADRAI_project.git
 cd ADRAI_project
-pip install -r requirements.txt
+docker compose up -d --build     # construit l'image Spark et démarre toute l'architecture
+docker compose logs -f init      # attendre "[init] terminé" (données immobilières, ≈ 1,3 Go)
 ```
 
-Prérequis : Python 3.9+ et Java 8/11/17 (nécessaire à Spark).
+Prérequis : Docker Desktop (≈ 8 Go de RAM alloués, ≈ 10 Go de disque). Python et Java tournent dans les conteneurs.
+Les ports 8888, 9000, 9870, 8080, 8050 et 4040 doivent être libres.
+
+| Interface | Adresse |
+| --------- | ------- |
+| JupyterLab | <http://localhost:8888> |
+| Spark | <http://localhost:8080> |
+| HDFS | <http://localhost:9870> |
+| Dashboard météo | <http://localhost:8050> |
 
 ## Utilisation
 
+**Partie météo** (détail dans [work/README.md](work/README.md)) :
+
 ```bash
-# Exemple : lancer un traitement Spark
-spark-submit src/main.py
+docker exec -it noaa_jupyter bash
+cd work
+python ingestion.py               # NOAA -> HDFS /noaa/brut
+spark-submit nettoyage.py
+spark-submit evenements.py
+spark-submit agregats.py
+```
+
+**Partie immobilier + assurance** (détail dans [docs/prix-assurance.md](docs/prix-assurance.md)) :
+
+```bash
+sh scripts/run_jobs.sh            # tous les jobs + contrôle qualité (≈ 3 min 30)
+sh scripts/run_jobs.sh dvfplus    # un seul job : dvf | stats | dvfplus | assurance | qualite
 ```
 
 ## Groupe
