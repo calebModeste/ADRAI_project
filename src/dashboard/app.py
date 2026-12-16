@@ -177,21 +177,25 @@ def sans_accents(s):
 
 
 def index_communes():
-    """Communes ayant au moins un prix (code, nom, département), pour la recherche."""
+    """Communes ayant au moins un prix, plus Paris, Lyon, Marseille entières, pour la recherche."""
     def construire():
-        t = lire_table("dvfplus/prix_m2_commune_annee").select(["code_insee", "nom", "code_departement", "ventes"])
         deps = {l["code_departement"]: l["nom_departement"] for l in lignes(lire_table("referentiel/departements"))}
-        communes = {}
-        for l in t.to_pylist():
-            if not l["nom"]:
-                continue
-            c = communes.setdefault(l["code_insee"], {"code_insee": l["code_insee"], "nom": l["nom"],
-                                                      "code_departement": l["code_departement"],
-                                                      "nom_departement": deps.get(l["code_departement"]),
-                                                      "cle": sans_accents(l["nom"]), "poids": 0})
-            c["poids"] += l["ventes"] or 0
+        zones = {}
+
+        def ajouter(code, nom, dep, ventes):
+            if not nom:
+                return
+            z = zones.setdefault(code, {"code_insee": code, "nom": nom, "code_departement": dep,
+                                        "nom_departement": deps.get(dep), "cle": sans_accents(nom), "poids": 0})
+            z["poids"] += ventes or 0
+
+        for l in lire_table("dvfplus/prix_m2_commune_annee").select(["code_insee", "nom", "code_departement", "ventes"]).to_pylist():
+            ajouter(l["code_insee"], l["nom"], l["code_departement"], l["ventes"])
+        for l in lire_table("dvfplus/prix_m2_ville_annee").select(["code_commune_ville", "ville", "code_departement", "ventes"]).to_pylist():
+            if l["code_commune_ville"] not in zones or zones[l["code_commune_ville"]]["nom"] == l["ville"]:
+                ajouter(l["code_commune_ville"], l["ville"], l["code_departement"], 0 if l["code_commune_ville"] in zones else l["ventes"])
         # les communes où l'on vend le plus d'abord (Nantes avant Nant)
-        return sorted(communes.values(), key=lambda c: -c["poids"])
+        return sorted(zones.values(), key=lambda z: -z["poids"])
     return memo("index_communes", construire)
 
 
@@ -206,27 +210,47 @@ def recherche(q):
 
 
 def commune(code):
+    """Tout ce qu'il faut pour adapter le dashboard à une commune (ou à Paris / Lyon / Marseille entières)."""
     prix = lignes(filtrer(lire_table("dvfplus/prix_m2_commune_annee"), "code_insee", [code]))
+    niveau = "commune"
+    if not prix:   # Paris, Lyon, Marseille : la ville entière (ses arrondissements sont des communes à part)
+        prix = lignes(filtrer(lire_table("dvfplus/prix_m2_ville_annee"), "code_commune_ville", [code]))
+        niveau = "ville"
+        for l in prix:
+            l["nom"] = l["ville"]
     if not prix:
         return None
-    dep = prix[0]["code_departement"]
-    tous = lire_table("dvfplus/prix_m2_commune_annee")
-    dep_prix = lignes(filtrer(lire_table("dvfplus/prix_m2_departement_annee"), "code_departement", [dep]))
-    ville = prix[0].get("code_commune_ville")
-    assurance = lire_table("assurance/prix_assurance_ville_annee")
-    prime = lignes(filtrer(assurance, "code_commune_ville", [ville])) if ville else []
-    # rang de la commune dans son département, par année (communes ayant un prix médian)
-    du_dep = filtrer(tous, "code_departement", [dep]).select(["code_insee", "annee", "prix_m2_median"]).to_pylist()
-    rangs = {}
-    for a in {l["annee"] for l in prix}:
-        valeurs = sorted((l["prix_m2_median"] for l in du_dep if l["annee"] == a and l["prix_m2_median"] is not None), reverse=True)
-        mien = next((l["prix_m2_median"] for l in prix if l["annee"] == a), None)
-        if mien is not None:
-            rangs[a] = {"rang": valeurs.index(mien) + 1, "sur": len(valeurs)}
+    p0 = prix[0]
+    dep, ville = p0["code_departement"], p0.get("code_commune_ville")
     noms_dep = {l["code_departement"]: l["nom_departement"] for l in lignes(lire_table("referentiel/departements"))}
-    return {"prix": prix, "departement": dep_prix, "nom_departement": noms_dep.get(dep), "rangs": rangs,
-            "prime": [{"annee": l["annee"], "prime_estimee_eur": l["prime_estimee_eur"]} for l in prime
-                      if l.get("prime_estimee_eur") is not None]}
+    etude = {v["code_commune_ville"]: v["ville"] for v in villes_etude()}
+
+    rangs = {}
+    if niveau == "commune":
+        du_dep = filtrer(lire_table("dvfplus/prix_m2_commune_annee"), "code_departement", [dep])
+        du_dep = du_dep.select(["annee", "prix_m2_median"]).to_pylist()
+        for a in {l["annee"] for l in prix}:
+            valeurs = sorted((l["prix_m2_median"] for l in du_dep if l["annee"] == a and l["prix_m2_median"] is not None), reverse=True)
+            mien = next((l["prix_m2_median"] for l in prix if l["annee"] == a), None)
+            if mien is not None:
+                rangs[a] = {"rang": valeurs.index(mien) + 1, "sur": len(valeurs)}
+    try:
+        mensuel = filtrer(lire_table("stats_dvf/prix_mensuel_commune"), "code_insee", [code]).select(
+            ["annee_mois", "nb_ventes_apt_maison", "med_prix_m2_apt_maison", "med_prix_m2_appartement", "med_prix_m2_maison"])
+        mensuel = sorted(lignes(mensuel), key=lambda l: l["annee_mois"])
+    except Exception:
+        mensuel = []
+    prime = lignes(filtrer(lire_table("assurance/prix_assurance_ville_annee"), "code_commune_ville", [ville])) if ville else []
+    return {
+        "zone": {"code": code, "nom": p0["nom"], "niveau": niveau, "code_departement": dep,
+                 "nom_departement": noms_dep.get(dep), "code_commune_ville": ville, "etude": etude.get(ville)},
+        "prix": prix,
+        "departement": lignes(filtrer(lire_table("dvfplus/prix_m2_departement_annee"), "code_departement", [dep])),
+        "france": lignes(lire_table("dvfplus/prix_m2_france_annee")),
+        "mensuel": mensuel, "rangs": rangs, "nom_departement": noms_dep.get(dep),
+        "prime": [{"annee": l["annee"], "prime_estimee_eur": l["prime_estimee_eur"]} for l in prime
+                  if l.get("prime_estimee_eur") is not None],
+    }
 
 
 class Handler(BaseHTTPRequestHandler):

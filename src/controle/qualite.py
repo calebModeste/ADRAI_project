@@ -35,6 +35,7 @@ CLES = {
     "dvfplus/prix_m2_commune_annee": ["code_insee", "annee"],
     "dvfplus/prix_m2_ville_annee": ["code_commune_ville", "annee"],
     "dvfplus/prix_m2_departement_annee": ["code_departement", "annee"],
+    "dvfplus/prix_m2_france_annee": ["perimetre", "annee"],
     "dvfplus/controle": ["code_insee", "annee"],
     "dvfplus/ventes": ["idmutation"],
     "assurance/prix_assurance_ville_annee": ["code_commune_ville", "annee"],
