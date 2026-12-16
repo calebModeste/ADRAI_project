@@ -1,0 +1,11 @@
+# Fins de ligne LF dans le dépôt et à l'extraction, quel que soit l'OS :
+# les scripts, YAML et CSV sont lus dans des conteneurs Linux.
+* text=auto eol=lf
+
+# Fichiers binaires : jamais de conversion
+*.pdf     binary
+*.png     binary
+*.jpg     binary
+*.zip     binary
+*.gz      binary
+*.parquet binary

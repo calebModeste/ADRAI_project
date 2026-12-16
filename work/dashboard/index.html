@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phénomènes météo extrêmes 2021-2025</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --carte: #ffffff; --texte: #191919; --texte2: #666666;
+    --grille: #e7e7e7; --axe: #c2c2c2; --bord: rgba(11,11,11,0.10);
+    --pluie: #257de0; --canicule: #f47230; --froid: #00b894; --orage: #f2a600;
+    --grele: #ee7fac; --neige: #008a17; --tempete: #6a4ce2; --secheresse: #ec4647;
+    --jaune: #fbb315; --orange: #f18a59;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --carte: #191919; --texte: #efefef; --texte2: #9c9c9c;
+      --grille: #303030; --axe: #474747; --bord: rgba(255,255,255,0.10);
+      --pluie: #338ced; --canicule: #e76624; --froid: #00a888; --orage: #d28e05;
+      --grele: #e24d8b; --neige: #0aac23; --tempete: #9887ef; --secheresse: #eb6263;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--page); color: var(--texte); }
+  header { padding: 18px 28px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between;
+           border-bottom: 1px solid var(--bord); background: var(--carte); position: sticky; top: 0; z-index: 1000; }
+  h1 { font-size: 20px; margin: 0; }
+  header p { margin: 2px 0 0; color: var(--texte2); font-size: 13px; }
+  .filtres { display: flex; gap: 10px; align-items: center; font-size: 14px; color: var(--texte2); }
+  select { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--axe); background: var(--carte); color: var(--texte); }
+  main { padding: 20px 28px 40px; display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); }
+  .bloc { background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; padding: 16px 18px; min-width: 0; }
+  .bloc h2 { font-size: 15px; margin: 0 0 2px; }
+  .bloc .sous { font-size: 12px; color: var(--texte2); margin: 0 0 10px; }
+  .l12 { grid-column: span 12; } .l8 { grid-column: span 8; } .l7 { grid-column: span 7; } .l6 { grid-column: span 6; }
+  .l5 { grid-column: span 5; } .l4 { grid-column: span 4; }
+  @media (max-width: 1000px) { .l8, .l7, .l6, .l5, .l4 { grid-column: span 12; } }
+  .chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .chiffre { background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; padding: 12px 14px; }
+  .chiffre .nom { font-size: 12px; color: var(--texte2); display: flex; align-items: center; gap: 6px; }
+  .chiffre .val { font-size: 26px; font-weight: 600; margin-top: 4px; }
+  .chiffre .detail { font-size: 12px; color: var(--texte2); }
+  .pastille { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+  .graphe { position: relative; height: 280px; }
+  .graphe.petit { height: 220px; }
+  #carte { height: 300px; border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th { text-align: left; color: var(--texte2); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--axe); }
+  td { padding: 6px 8px; border-bottom: 1px solid var(--grille); }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  .direct { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .station { border: 1px solid var(--bord); border-radius: 8px; padding: 10px 12px; }
+  .station b { font-size: 15px; }
+  .station .temp { font-size: 24px; font-weight: 600; }
+  .station .info { font-size: 12px; color: var(--texte2); }
+  .niveau { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; color: #0b0b0b; }
+  .niveau.jaune { background: var(--jaune); } .niveau.orange { background: var(--orange); }
+  .liste { max-height: 260px; overflow: auto; }
+  .note { font-size: 12px; color: var(--texte2); grid-column: span 12; line-height: 1.5; }
+  .onglets button { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--axe);
+                    background: none; color: var(--texte2); cursor: pointer; margin: 0 4px 8px 0; }
+  .onglets button.actif { background: var(--texte); color: var(--carte); border-color: var(--texte); }
+  .vide { color: var(--texte2); font-size: 13px; padding: 20px 0; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Phénomènes météo extrêmes 2021-2025</h1>
+    <p>Paris, Rennes, Toulouse et Montpellier · données NOAA traitées avec Spark</p>
+  </div>
+  <div class="filtres">
+    Ville <select id="f_ville"></select>
+    Année <select id="f_annee"></select>
+  </div>
+</header>
+
+<main>
+  <section class="l12 chiffres" id="chiffres"></section>
+
+  <section class="bloc l5">
+    <h2>Jours à risque par ville</h2>
+    <p class="sous">Jours avec au moins un phénomène dangereux (hors sécheresse). Taille du cercle = nombre de jours.</p>
+    <div id="carte"></div>
+  </section>
+  <section class="bloc l7">
+    <h2>Quelle ville est touchée par quoi ?</h2>
+    <p class="sous">Nombre de jours par phénomène</p>
+    <div class="graphe"><canvas id="g_villes"></canvas></div>
+  </section>
+
+  <section class="bloc l6">
+    <h2>Évolution par année</h2>
+    <p class="sous" id="s_annees"></p>
+    <div class="graphe"><canvas id="g_annees"></canvas></div>
+  </section>
+  <section class="bloc l6">
+    <h2>À quelle saison ?</h2>
+    <p class="sous" id="s_mois"></p>
+    <div class="graphe"><canvas id="g_mois"></canvas></div>
+  </section>
+
+  <section class="bloc l12">
+    <h2 id="t_jour">Jour par jour</h2>
+    <p class="sous">Températures max et min, avec le seuil canicule de la ville. Les points orange sont les jours de canicule.</p>
+    <div class="graphe petit"><canvas id="g_temp"></canvas></div>
+    <p class="sous" style="margin-top:12px">Pluie journalière (mm). Les barres foncées dépassent le seuil de fortes pluies (40 mm).</p>
+    <div class="graphe petit"><canvas id="g_pluie"></canvas></div>
+  </section>
+
+  <section class="bloc l7">
+    <h2>Les épisodes les plus marquants</h2>
+    <div class="onglets" id="o_top"></div>
+    <div id="top"></div>
+  </section>
+  <section class="bloc l5">
+    <h2>Chaleur et pluie par année</h2>
+    <p class="sous" id="s_climat"></p>
+    <div id="climat"></div>
+  </section>
+
+  <section class="bloc l12">
+    <h2>Temps réel</h2>
+    <p class="sous">Dernières observations METAR des aéroports (NOAA Aviation Weather) reçues par Kafka, et alertes détectées par Spark Streaming. <span id="maj"></span></p>
+    <div class="direct" id="direct"></div>
+    <div class="liste" id="alertes"></div>
+  </section>
+
+  <p class="note">
+    Sources NOAA : GHCN-Daily (températures, pluie), GSOD (rafales, orage, grêle, neige), ISD-Lite (données horaires), METAR (temps réel).
+    Une station par ville : Paris-Orly, Rennes-Saint-Jacques, Toulouse-Blagnac, Montpellier-Fréjorgues.
+    GSOD et ISD-Lite s'arrêtent au 24/08/2025 : pour 2025, orages, grêle, neige et tempêtes sont donc incomplets.
+    Canicule = moyenne sur 3 jours des max et des min au-dessus des seuils Météo-France de la ville ; fortes pluies ≥ 40 mm/jour ;
+    tempête = rafale ≥ 90 km/h ; grand froid = min ≤ -5 °C ; sécheresse = 25 jours de suite ou plus sans pluie.
+  </p>
+</main>
+
+<script>
+const VILLES = ["Paris", "Rennes", "Toulouse", "Montpellier"];
+const TYPES = ["fortes_pluies", "canicule", "grand_froid", "orage", "grele", "neige", "tempete", "secheresse"];
+const NOMS = {fortes_pluies: "Fortes pluies", canicule: "Canicule", grand_froid: "Grand froid", orage: "Orage",
+              grele: "Grêle", neige: "Neige", tempete: "Tempête", secheresse: "Sécheresse"};
+const VAR = {fortes_pluies: "--pluie", canicule: "--canicule", grand_froid: "--froid", orage: "--orage",
+             grele: "--grele", neige: "--neige", tempete: "--tempete", secheresse: "--secheresse"};
+const MOIS = ["jan", "fév", "mar", "avr", "mai", "juin", "juil", "août", "sep", "oct", "nov", "déc"];
+const ALERTES = {forte_chaleur: "Forte chaleur", chaleur: "Chaleur", grand_froid: "Grand froid", tempete: "Tempête",
+                 vent_fort: "Vent fort", orage: "Orage", grele: "Grêle", fortes_pluies: "Fortes pluies",
+                 neige: "Neige", brouillard: "Brouillard"};
+
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const couleur = t => css(VAR[t]);
+const D = {};
+const graphes = {};
+let carte, cercles = [], typeTop = "canicule";
+
+Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+Chart.defaults.color = css("--texte2");
+Chart.defaults.borderColor = css("--grille");
+Chart.defaults.plugins.legend.labels.boxWidth = 10;
+Chart.defaults.plugins.legend.labels.boxHeight = 10;
+Chart.defaults.maintainAspectRatio = false;
+
+const api = n => fetch("/api/" + n).then(r => r.json());
+const f = (x, d = 1) => x == null ? "-" : Number(x).toLocaleString("fr-FR", {maximumFractionDigits: d});
+const villeChoisie = () => document.getElementById("f_ville").value;
+const anneeChoisie = () => document.getElementById("f_annee").value;
+const garde = (r) => (villeChoisie() === "toutes" || r.ville === villeChoisie())
+                  && (anneeChoisie() === "toutes" || r.annee == anneeChoisie());
+
+function dessiner(id, config) {
+  if (graphes[id]) graphes[id].destroy();
+  graphes[id] = new Chart(document.getElementById(id), config);
+}
+
+function somme(lignes, cle = "jours") { return lignes.reduce((s, r) => s + (r[cle] || 0), 0); }
+
+const barres = (t, data) => ({label: NOMS[t], data, backgroundColor: couleur(t), borderColor: css("--carte"),
+                              borderWidth: 1, borderRadius: 3, borderSkipped: false});
+
+function chiffres() {
+  const pa = D.par_annee.filter(garde), cl = D.climat_annuel.filter(garde);
+  const jours = t => somme(pa.filter(r => r.type === t));
+  const record = cl.reduce((m, r) => (!m || r.tmax_record > m.tmax_record) ? r : m, null);
+  const rafale = cl.reduce((m, r) => (!m || r.rafale_max > m.rafale_max) ? r : m, null);
+  const tuiles = [
+    ["canicule", "Jours de canicule", jours("canicule"), `${somme(cl, "jours_35")} jours à 35 °C ou plus`],
+    ["fortes_pluies", "Jours de fortes pluies", jours("fortes_pluies"), "40 mm ou plus en un jour"],
+    ["tempete", "Jours de tempête", jours("tempete"), rafale ? `rafale max ${f(rafale.rafale_max, 0)} km/h (${rafale.ville})` : ""],
+    ["grand_froid", "Jours de grand froid", jours("grand_froid"), `${somme(cl, "jours_gel")} jours de gel`],
+    ["orage", "Jours d'orage", jours("orage"), `grêle : ${jours("grele")} j · neige : ${jours("neige")} j`],
+    ["secheresse", "Jours de sécheresse", jours("secheresse"), "périodes de 25 j ou plus sans pluie"],
+    [null, "Record de chaleur", record ? f(record.tmax_record) + " °C" : "-", record ? `${record.ville}, ${record.annee}` : ""],
+  ];
+  document.getElementById("chiffres").innerHTML = tuiles.map(([t, nom, val, detail]) => `
+    <div class="chiffre">
+      <div class="nom">${t ? `<span class="pastille" style="background:${couleur(t)}"></span>` : ""}${nom}</div>
+      <div class="val">${val}</div><div class="detail">${detail}</div>
+    </div>`).join("");
+}
+
+function carteRisque() {
+  if (!carte) {
+    carte = L.map("carte", {scrollWheelZoom: false}).setView([46.4, 2.0], 5);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+                {attribution: "© OpenStreetMap", maxZoom: 10}).addTo(carte);
+  }
+  cercles.forEach(c => c.remove());
+  const risque = D.jours_risque.filter(r => anneeChoisie() === "toutes" || r.annee == anneeChoisie());
+  cercles = VILLES.map(v => {
+    const s = D.villes[v], n = somme(risque.filter(r => r.ville === v), "jours_risque");
+    const choisie = villeChoisie() === "toutes" || villeChoisie() === v;
+    return L.circleMarker([s.lat, s.lon], {radius: 6 + Math.sqrt(n) * 2.2, color: css("--carte"), weight: 2,
+                                          fillColor: css("--texte"), fillOpacity: choisie ? 0.75 : 0.2})
+      .bindTooltip(`<b>${v}</b> (${s.station})<br>${n} jours à risque`, {direction: "top"})
+      .addTo(carte);
+  });
+}
+
+function grapheVilles() {
+  const pa = D.par_annee.filter(r => anneeChoisie() === "toutes" || r.annee == anneeChoisie());
+  const villes = villeChoisie() === "toutes" ? VILLES : [villeChoisie()];
+  dessiner("g_villes", {type: "bar",
+    data: {labels: villes, datasets: TYPES.filter(t => t !== "secheresse").map(t =>
+      barres(t, villes.map(v => somme(pa.filter(r => r.ville === v && r.type === t)))))},
+    options: {indexAxis: "y", scales: {x: {stacked: true, title: {display: true, text: "jours"}}, y: {stacked: true, grid: {display: false}}},
+              plugins: {legend: {position: "bottom"}}}});
+}
+
+function grapheAnnees() {
+  const pa = D.par_annee.filter(r => villeChoisie() === "toutes" || r.ville === villeChoisie());
+  const annees = [2021, 2022, 2023, 2024, 2025];
+  document.getElementById("s_annees").textContent =
+    (villeChoisie() === "toutes" ? "4 villes" : villeChoisie()) + " · jours par phénomène (hors sécheresse)";
+  dessiner("g_annees", {type: "bar",
+    data: {labels: annees, datasets: TYPES.filter(t => t !== "secheresse").map(t =>
+      barres(t, annees.map(a => somme(pa.filter(r => r.annee === a && r.type === t)))))},
+    options: {scales: {x: {stacked: true, grid: {display: false}}, y: {stacked: true, title: {display: true, text: "jours"}}},
+              plugins: {legend: {position: "bottom"}}}});
+}
+
+function grapheMois() {
+  const pm = D.par_mois.filter(r => villeChoisie() === "toutes" || r.ville === villeChoisie());
+  document.getElementById("s_mois").textContent =
+    (villeChoisie() === "toutes" ? "4 villes" : villeChoisie()) + " · jours par mois, 2021-2025 cumulés";
+  dessiner("g_mois", {type: "bar",
+    data: {labels: MOIS, datasets: TYPES.filter(t => t !== "secheresse").map(t =>
+      barres(t, MOIS.map((_, i) => somme(pm.filter(r => r.mois === i + 1 && r.type === t)))))},
+    options: {scales: {x: {stacked: true, grid: {display: false}}, y: {stacked: true, title: {display: true, text: "jours"}}},
+              plugins: {legend: {position: "bottom"}}}});
+}
+
+function grapheJours() {
+  const v = villeChoisie() === "toutes" ? "Paris" : villeChoisie();
+  const a = anneeChoisie() === "toutes" ? "2022" : anneeChoisie();
+  document.getElementById("t_jour").textContent = `Jour par jour : ${v} en ${a}`
+    + (villeChoisie() === "toutes" || anneeChoisie() === "toutes" ? " (choisis une ville et une année en haut)" : "");
+  const s = D.serie.filter(r => r.ville === v && r.date.startsWith(a));
+  const [seuil] = D.villes[v].seuils;
+  const canicule = new Set(D.jours_canicule.filter(r => r.ville === v).map(r => r.date));
+  const labels = s.map(r => r.date);
+  const axeX = {type: "category", ticks: {maxTicksLimit: 12, callback: (val, i) => {
+    const d = labels[i]; return d && d.endsWith("-01") ? MOIS[+d.slice(5, 7) - 1] : ""; }, autoSkip: false},
+    grid: {display: false}};
+  const infos = {mode: "index", intersect: false};
+  dessiner("g_temp", {type: "line",
+    data: {labels, datasets: [
+      {label: "max", data: s.map(r => r.tmax), borderColor: css("--texte"), borderWidth: 1.5,
+       pointBackgroundColor: couleur("canicule"), pointBorderColor: css("--carte"),
+       pointRadius: s.map(r => canicule.has(r.date) ? 4 : 0)},
+      {label: "min", data: s.map(r => r.tmin), borderColor: css("--texte2"), borderWidth: 1, pointRadius: 0},
+      {label: `seuil canicule ${seuil} °C`, data: s.map(() => seuil), borderColor: couleur("canicule"),
+       borderDash: [5, 4], borderWidth: 1, pointRadius: 0}]},
+    options: {interaction: infos, scales: {x: axeX, y: {title: {display: true, text: "°C"}}},
+              plugins: {legend: {position: "top", align: "end"}}}});
+  dessiner("g_pluie", {type: "bar",
+    data: {labels, datasets: [{label: "pluie (mm)", data: s.map(r => r.pluie), borderRadius: 2,
+      backgroundColor: s.map(r => r.pluie >= 40 ? couleur("fortes_pluies") : couleur("fortes_pluies") + "66")}]},
+    options: {interaction: infos, scales: {x: axeX, y: {title: {display: true, text: "mm"}}},
+              plugins: {legend: {display: false}}}});
+}
+
+function tableTop() {
+  const types = ["canicule", "fortes_pluies", "tempete", "grand_froid", "secheresse"];
+  document.getElementById("o_top").innerHTML = types.map(t =>
+    `<button class="${t === typeTop ? "actif" : ""}" data-t="${t}">${NOMS[t]}</button>`).join("");
+  document.querySelectorAll("#o_top button").forEach(b => b.onclick = () => { typeTop = b.dataset.t; tableTop(); });
+  const unite = {canicule: "°C (max)", fortes_pluies: "mm", tempete: "km/h", grand_froid: "°C (min)", secheresse: "°C (max)"}[typeTop];
+  const lignes = D.top_episodes.filter(r => r.type === typeTop).sort((a, b) => a.rang - b.rang);
+  document.getElementById("top").innerHTML = `<table>
+    <tr><th>#</th><th>Ville</th><th>Début</th><th>Fin</th><th class="n">Durée</th><th class="n">Intensité</th></tr>
+    ${lignes.map(r => `<tr><td>${r.rang}</td><td>${r.ville}</td><td>${r.debut}</td><td>${r.fin}</td>
+      <td class="n">${r.duree} j</td><td class="n">${f(r.intensite)} ${unite}</td></tr>`).join("")}</table>`;
+}
+
+function tableClimat() {
+  const v = villeChoisie() === "toutes" ? "Paris" : villeChoisie();
+  document.getElementById("s_climat").textContent = v + (villeChoisie() === "toutes" ? " (choisis une ville en haut)" : "");
+  const c = D.climat_annuel.filter(r => r.ville === v).sort((a, b) => a.annee - b.annee);
+  const h = Object.fromEntries(D.horaire.filter(r => r.ville === v).map(r => [r.annee, r]));
+  document.getElementById("climat").innerHTML = `<table>
+    <tr><th>Année</th><th class="n">Record</th><th class="n">Jours ≥ 35 °C</th><th class="n">Heures ≥ 35 °C</th>
+        <th class="n">Nuits ≥ 20 °C</th><th class="n">Pluie</th><th class="n">Écart</th></tr>
+    ${c.map(r => `<tr><td>${r.annee}</td><td class="n">${f(r.tmax_record)} °C</td><td class="n">${r.jours_35}</td>
+      <td class="n">${h[r.annee] ? h[r.annee].heures_35 : "-"}${r.annee === 2025 ? "*" : ""}</td>
+      <td class="n">${r.nuits_tropicales}</td><td class="n">${f(r.pluie_totale, 0)} mm</td>
+      <td class="n">${r.ecart_pluie_pct > 0 ? "+" : ""}${f(r.ecart_pluie_pct, 0)} %</td></tr>`).join("")}</table>
+    <p class="sous" style="margin-top:8px">* données horaires jusqu'au 24/08/2025</p>`;
+}
+
+async function tempsReel() {
+  const tr = await api("temps-reel");
+  document.getElementById("direct").innerHTML = VILLES.map(v => {
+    const o = tr.obs[v];
+    if (!o) return `<div class="station"><b>${v}</b><div class="info">en attente de données…</div></div>`;
+    const vent = o.vent_kt != null ? Math.round(o.vent_kt * 1.852) : null;
+    const rafale = o.rafale_kt != null ? ` · rafales ${Math.round(o.rafale_kt * 1.852)} km/h` : "";
+    return `<div class="station"><b>${v}</b> <span class="info">${o.station}</span>
+      <div class="temp">${o.temp ?? "-"} °C</div>
+      <div class="info">vent ${vent ?? "-"} km/h${rafale} · ${o.temps || "pas de phénomène"}</div>
+      <div class="info">${new Date(o.heure).toLocaleString("fr-FR", {dateStyle: "short", timeStyle: "short"})}</div></div>`;
+  }).join("");
+  const a = tr.alertes;
+  document.getElementById("alertes").innerHTML = a.length ? `<table>
+    <tr><th>Niveau</th><th>Ville</th><th>Alerte</th><th>Heure</th><th>Message METAR</th></tr>
+    ${a.map(x => `<tr><td><span class="niveau ${x.niveau}">⚠ ${x.niveau}</span></td><td>${x.ville}</td>
+      <td>${ALERTES[x.type] || x.type}</td><td>${new Date(x.heure).toLocaleString("fr-FR", {dateStyle: "short", timeStyle: "short"})}</td>
+      <td style="font-family:monospace;font-size:11px">${x.brut}</td></tr>`).join("")}</table>`
+    : `<p class="vide">Aucune alerte pour l'instant.</p>`;
+  document.getElementById("maj").textContent = "Mis à jour à " + new Date().toLocaleTimeString("fr-FR");
+}
+
+function toutDessiner() {
+  chiffres(); carteRisque(); grapheVilles(); grapheAnnees(); grapheMois(); grapheJours(); tableTop(); tableClimat();
+}
+
+async function demarrer() {
+  const noms = ["par_annee", "par_mois", "top_episodes", "climat_annuel", "horaire", "jours_risque", "serie"];
+  const res = await Promise.all([api("villes"), api("jours_canicule"), ...noms.map(api)]);
+  D.villes = res[0]; D.jours_canicule = res[1];
+  noms.forEach((n, i) => D[n] = res[i + 2]);
+
+  document.getElementById("f_ville").innerHTML = `<option value="toutes">Toutes</option>` + VILLES.map(v => `<option>${v}</option>`).join("");
+  document.getElementById("f_annee").innerHTML = `<option value="toutes">2021-2025</option>` + [2021, 2022, 2023, 2024, 2025].map(a => `<option>${a}</option>`).join("");
+  document.getElementById("f_ville").onchange = toutDessiner;
+  document.getElementById("f_annee").onchange = toutDessiner;
+  toutDessiner();
+  tempsReel();
+  setInterval(tempsReel, 60000);
+}
+
+demarrer();
+</script>
+</body>
+</html>

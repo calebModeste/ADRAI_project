@@ -1,0 +1,11 @@
+code_commune_ville,ville,prime_moyenne_ville_eur,moyenne_nationale_eur,annee_reference,statut,source
+75056,Paris,175,174,2025,releve,"lecomparateurassurance.com/assurance-habitation/prix/villes (maj 02/09/2025), section grandes métropoles ; profil non précisé"
+13055,Marseille,177,174,2025,releve,"lecomparateurassurance.com/assurance-habitation/prix/villes (maj 02/09/2025), section grandes métropoles ; profil non précisé"
+06088,Nice,181,174,2025,releve,"lecomparateurassurance.com/assurance-habitation/prix/villes (maj 02/09/2025), section grandes métropoles ; profil non précisé"
+69123,Lyon,,174,2025,absent,"aucune valeur trouvée sur lecomparateurassurance.com/assurance-habitation/prix/villes : à relever à la main"
+44109,Nantes,132.22,174,2025,releve,"lecomparateurassurance.com/assurance-habitation/prix/villes/assurance-habitation-nantes (maj 24/09/2025), étude juil. 2024 - juil. 2025, toutes garanties"
+31555,Toulouse,154,174,2025,releve,"lecomparateurassurance.com/assurance-habitation/prix/villes (maj 02/09/2025) ; profil non précisé"
+34172,Montpellier,,174,2025,absent,"aucune valeur trouvée sur lecomparateurassurance.com/assurance-habitation/prix/villes : à relever à la main"
+33063,Bordeaux,,174,2025,absent,"page Bordeaux sans prix moyen unique (base clients jugée insuffisante par le site) : à décider"
+35238,Rennes,112,174,2025,releve,"lecomparateurassurance.com/assurance-habitation/prix/villes (maj 02/09/2025) ; profil non précisé"
+59350,Lille,153,174,2025,releve,"lecomparateurassurance.com/assurance-habitation/prix/villes (maj 02/09/2025) ; profil non précisé"

@@ -1,0 +1,40 @@
+# Partie "prix immobiliers + primes d'assurance" (Caleb).
+# Docker Compose fusionne automatiquement ce fichier avec docker-compose.yml (partie météo) :
+# il AJOUTE des choses, sans modifier les services existants.
+#   - service "init" : exécute scripts/init.sh (DVF + Terralyse -> volume -> HDFS /data/raw)
+#   - monte src/ et data/processed/ dans les conteneurs Spark et Jupyter
+#
+# docker compose up -d --build     (même commande qu'avant)
+# sh scripts/run_jobs.sh           (jobs Spark prix + assurance)
+
+x-projet-prix: &projet-prix
+  volumes:
+    - ./src:/opt/project/src:ro
+    - ./data/processed:/opt/project/data/processed
+
+services:
+  spark-master: *projet-prix
+  spark-worker-1: *projet-prix
+  spark-worker-2: *projet-prix
+  jupyter: *projet-prix
+
+  init:
+    image: alpine:3.20
+    command: sh -c "apk add --no-cache curl unzip >/dev/null && sh /scripts/init.sh"
+    environment:
+      DATA_DIR: /data/raw
+      REF_DIR: /ref
+      NAMENODE_HTTP: http://namenode:9870
+      DVF_YEARS: "2021 2022 2023 2024 2025"
+    volumes:
+      - ./scripts:/scripts:ro
+      - ./data/ref:/ref:ro
+      - raw_data:/data/raw
+    depends_on:
+      - namenode
+      - datanode
+    restart: "no"
+
+volumes:
+  raw_data:            # volume de téléchargement exigé par le sujet
+    name: adrai_raw_data
