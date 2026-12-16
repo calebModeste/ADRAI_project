@@ -96,9 +96,22 @@ spark-submit agregats.py
 
 ```bash
 sh scripts/run_jobs.sh            # tous les jobs + graphiques + contrôle qualité + dashboard (≈ 4 min 30), après la partie météo
-sh scripts/run_jobs.sh dvfplus    # un seul job : dvf | stats | dvfplus | assurance | croisement | graphes | qualite | dashboard
+sh scripts/run_jobs.sh dvfplus    # un seul job : referentiel | dvf | stats | dvfplus | assurance | croisement | graphes | qualite | dashboard
 sh scripts/run_jobs.sh dashboard  # (re)lance seulement le dashboard global : http://localhost:8051
 ```
+
+**Mode test ou prod** (fichier [.env](.env), variable `ADRAI_MODE`) :
+
+| | `test` (par défaut) | `prod` |
+| --- | --- | --- |
+| Périmètre | les 4 villes de l'étude ([data/ref/villes.csv](data/ref/villes.csv)) | toutes les communes de France (≈ 35 000) |
+| DVF+ téléchargé | 3 régions (≈ 0,5 Go compressés) | 17 régions (≈ 1,6 Go compressés) |
+| Résultats | HDFS `/data/processed/`, local `data/processed/` | HDFS `/data/processed/france/`, local `data/processed/france/` |
+| Carte du dashboard | les 4 villes, puis leurs communes | départements, puis communes de chaque département |
+
+Le croisement avec la météo porte toujours sur les 4 villes de l'étude, les seules où la partie météo a une station.
+Pour changer de mode : modifier `ADRAI_MODE` dans `.env`, puis `docker compose up -d` (l'init télécharge ce qui manque) et `sh scripts/run_jobs.sh`.
+Les résultats des deux modes coexistent : repasser en test ne refait rien.
 
 ## Groupe
 

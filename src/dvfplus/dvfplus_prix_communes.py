@@ -4,14 +4,16 @@ DVF+ donne déjà une ligne par vente (mutation), le type de bien (codtypbien) e
 Il prolonge les séries de dvf_prix_communes.py (DVF Etalab, 2021-2025 seulement) jusqu'en 2014.
 
 Entrées (HDFS) :
-    /data/staging/dvfplus/region=*/*.csv         CSV extraits des archives Cerema (séparateur |)
-    /data/ref/villes.csv                          périmètre
+    /data/staging/dvfplus/region=*/*.csv         CSV extraits des archives Cerema (séparateur |) ;
+                                                  mode test : seulement les régions des 4 villes
+    périmètre du mode (commun.lire_villes)        test : data/ref/villes.csv ; prod : toutes les communes
     /data/processed/dvf/prix_m2_commune_annee     résultat DVF Etalab, pour contrôle sur 2021-2025
     /data/raw/terralyse/...series...csv           agrégat Terralyse, pour contrôle
 
 Sorties (HDFS /data/processed/dvfplus/ en Parquet + CSV dans data/processed/dvfplus/) :
     prix_m2_commune_annee
     prix_m2_ville_annee
+    prix_m2_departement_annee   pour la carte de France (en test : communes du périmètre seulement)
     controle    écarts avec DVF Etalab et Terralyse
     ventes      (HDFS Parquet UNIQUEMENT) : une ligne par vente retenue, avec x/y Lambert 93,
                                     pour croiser plus tard avec des zonages de risque. Données individuelles :
@@ -28,7 +30,9 @@ from pathlib import Path
 from pyspark.sql import functions as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # src/ : modules communs
-from commun import RAW, STAGING, ecrire, lire_csv, lire_resultat, lire_villes, session  # noqa: E402
+from commun import (  # noqa: E402
+    PROD, RAW, REGIONS_DVFPLUS, STAGING, ecrire, lire_csv, lire_resultat, lire_villes, session,
+)
 from prix.methode import (  # noqa: E402
     APPARTEMENT, MAISON, VEFA, VENTE, agreger, agreger_par_ville, ecart_pct, filtre_valeurs_aberrantes,
 )
@@ -37,7 +41,7 @@ UNE_MAISON, UN_APPARTEMENT = "111", "121"  # codtypbien DVF+
 
 
 def ventes_dvfplus(spark, codes):
-    brut = lire_csv(spark, f"{STAGING}/dvfplus/region=*/*.csv", sep="|")
+    brut = lire_csv(spark, f"{STAGING}/dvfplus/region={REGIONS_DVFPLUS}/*.csv", sep="|")
     maison = F.col("codtypbien") == UNE_MAISON
     surface = F.when(maison, F.col("sbatmai")).otherwise(F.col("sbatapt")).cast("double")
     return (
@@ -73,6 +77,14 @@ def main():
     ecrire(par_commune, "dvfplus/prix_m2_commune_annee")
     par_ville = agreger_par_ville(ventes, villes)
     ecrire(par_ville, "dvfplus/prix_m2_ville_annee")
+    departements = lire_resultat(spark, "referentiel/departements")
+    par_departement = (
+        agreger(ventes.join(F.broadcast(villes.select("code_insee", "code_departement")), "code_insee"), "code_departement")
+        .join(departements, "code_departement", "left")
+        .withColumn("couverture", F.lit("departement entier" if PROD else "communes du perimetre test"))
+        .orderBy("code_departement", "annee")
+    )
+    ecrire(par_departement, "dvfplus/prix_m2_departement_annee")
 
     # Contrôle : même commune, même année, avec DVF Etalab (2021-2025) et Terralyse (2014-2025)
     etalab = lire_resultat(spark, "dvf/prix_m2_commune_annee").select(
@@ -97,7 +109,8 @@ def main():
         F.count("ecart_terralyse_pct").alias("n_vs_terralyse"),
         F.round(F.avg(F.abs("ecart_terralyse_pct")), 2).alias("ecart_moy_terralyse_pct"),
     ).show()
-    par_ville.select("ville", "annee", "prix_m2_median", "ventes").show(60)
+    if not PROD:
+        par_ville.select("ville", "annee", "prix_m2_median", "ventes").show(60)
     spark.stop()
 
 

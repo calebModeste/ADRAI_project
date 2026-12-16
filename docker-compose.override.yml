@@ -4,6 +4,7 @@
 #   - service "init" : exécute scripts/init.sh (DVF + Terralyse -> volume -> HDFS /data/raw)
 #   - monte src/ et data/processed/ dans les conteneurs Spark et Jupyter
 #   - expose le dashboard global (src/dashboard) sur le port 8051 du conteneur jupyter
+#   - transmet ADRAI_MODE (test | prod, fichier .env) à init et à jupyter
 #
 # docker compose up -d --build     (même commande qu'avant)
 # sh scripts/run_jobs.sh           (jobs Spark prix + assurance)
@@ -21,6 +22,8 @@ services:
     <<: *projet-prix
     ports:
       - "8051:8051"   # dashboard global (prix, prime, croisement, carte)
+    environment:
+      ADRAI_MODE: ${ADRAI_MODE:-test}
 
   init:
     image: alpine:3.20
@@ -30,6 +33,7 @@ services:
       REF_DIR: /ref
       NAMENODE_HTTP: http://namenode:9870
       DVF_YEARS: "2021 2022 2023 2024 2025"
+      ADRAI_MODE: ${ADRAI_MODE:-test}
     volumes:
       - ./scripts:/scripts:ro
       - ./data/ref:/ref:ro

@@ -27,13 +27,18 @@ from pyspark.sql import Window
 from pyspark.sql import functions as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # src/ : modules communs
-from commun import HDFS, ecrire, lire_resultat, session  # noqa: E402
+from commun import HDFS, codes_villes_etude, ecrire, lire_resultat, session  # noqa: E402
 
 METEO = f"{HDFS}/noaa/resultats"
 ANNEES = (2021, 2025)            # période commune météo (NOAA) et prix annuels complets
 TYPES = ["canicule", "secheresse", "fortes_pluies", "tempete", "orage", "grele", "neige", "grand_froid"]
 TYPES_MARQUANTS = ["canicule", "fortes_pluies", "tempete"]   # épisodes datés étudiés mois par mois
 FENETRE_MOIS = 3
+
+
+def etude(spark, nom):
+    """Table de résultats restreinte aux villes de l'étude (en mode prod, les tables couvrent toute la France)."""
+    return lire_resultat(spark, nom).where(F.col("code_commune_ville").isin(codes_villes_etude(spark)))
 
 
 def table_ville_annee(spark):
@@ -46,7 +51,7 @@ def table_ville_annee(spark):
         .agg(F.countDistinct("date").alias("jours_dangereux"))
     )
 
-    prix = lire_resultat(spark, "dvfplus/prix_m2_ville_annee")
+    prix = etude(spark, "dvfplus/prix_m2_ville_annee")
     w = Window.partitionBy("ville").orderBy("annee")
     prix = (
         prix.select("ville", "annee", "prix_m2_median", "ventes")
@@ -56,7 +61,7 @@ def table_ville_annee(spark):
             F.lead("annee").over(w) <= ANNEES[1],
             F.round(100 * (F.lead("prix_m2_median").over(w) / F.col("prix_m2_median") - 1), 1)))
     )
-    prime = lire_resultat(spark, "assurance/prix_assurance_ville_annee").select(
+    prime = etude(spark, "assurance/prix_assurance_ville_annee").select(
         "ville", "annee", "prime_estimee_eur", "indice_prime_national")
 
     return (
@@ -99,7 +104,7 @@ def correlations(ville_annee):
 
 def effet_episodes(spark):
     mensuel = (
-        lire_resultat(spark, "stats_dvf/prix_mensuel_commune").where(F.col("niveau") == "ville")
+        etude(spark, "stats_dvf/prix_mensuel_commune").where(F.col("niveau") == "ville")
         .select("ville", "annee", "mois", "annee_mois",
                 F.col("med_prix_m2_apt_maison").alias("prix"), F.col("nb_ventes_apt_maison").alias("ventes"))
         .withColumn("idx", F.col("annee") * 12 + F.col("mois"))

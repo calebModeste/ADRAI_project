@@ -21,9 +21,21 @@ data.gouv.fr + Box Cerema ──(scripts/init.sh, conteneur "init")──> volum
 docker compose up -d --build   # même commande que la partie météo ; "init" charge les données
 docker compose logs -f init    # suivre le téléchargement (≈ 1,3 Go) ; HDFS : ≈ 1,2 Go bruts + 2,6 Go extraits
 sh scripts/run_jobs.sh         # jobs Spark, graphiques, contrôle qualité, puis dashboard (≈ 4 min 30)
-sh scripts/run_jobs.sh dvfplus # un seul job : dvf | stats | dvfplus | assurance | croisement | graphes | qualite | dashboard
+sh scripts/run_jobs.sh dvfplus # un seul job : referentiel | dvf | stats | dvfplus | assurance | croisement | graphes | qualite | dashboard
 # dashboard global : http://localhost:8051 (?ville=Paris pour l'ouvrir sur une ville)
 ```
+
+## Modes test et prod
+
+`ADRAI_MODE` dans `.env` (lu par `docker compose` et par `scripts/run_jobs.sh`, une variable d'environnement a priorité) :
+
+- `test` : périmètre = `data/ref/villes.csv`, DVF+ des régions R011, R053, R076 ; résultats dans `/data/processed/`.
+- `prod` : périmètre = toutes les communes (`referentiel/communes`, tiré des contours IGN/Etalab), DVF+ des 17 régions ;
+  résultats dans `/data/processed/france/`. Les tables de plus de 500 000 lignes ne sont pas copiées en CSV local.
+
+Dans les deux modes, `croisement` et `graphes` ne portent que sur les villes de `data/ref/villes.csv` (météo disponible).
+Contrôle qualité en prod : en plus des 4 villes, chaque département couvert par DVF (hors Alsace-Moselle et Mayotte)
+doit avoir un prix pour 2014-2025.
 
 ## Fichiers
 
@@ -40,6 +52,7 @@ src/assurance/prime_estimee.py   Spark : prime estimée par ville et année, cro
 src/croisement/meteo_prix.py     Spark : croisement avec la partie météo (corrélations, prix avant/après épisode)
 src/graphes/graphes_prix.py      graphiques PNG (data/processed/graphes/ et HDFS) ; lecture dans docs/croisement.md
 src/controle/qualite.py          Spark : contrôle qualité des résultats (échoue si une règle n'est pas respectée)
+src/referentiel/communes_contours.py  Spark : communes, départements et contours (périmètre prod, carte)
 src/dashboard/app.py, index.html dashboard global : lit les Parquet de /data/processed et les contours dans HDFS (WebHDFS)
 data/ref/villes.csv              périmètre (codes INSEE), commun à tous les datasets
 data/ref/assurance/              tables assurance saisies à la main, sources dans data/ref/assurance/SOURCES.md

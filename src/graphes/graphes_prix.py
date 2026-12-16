@@ -19,9 +19,11 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # src/ : modules communs
-from commun import PROCESSED, lire_resultat, session  # noqa: E402
+from pyspark.sql import functions as F  # noqa: E402
 
-SORTIE_LOCALE = Path("/opt/project/data/processed/graphes")
+from commun import LOCAL_OUT, PROCESSED, codes_villes_etude, lire_resultat, session  # noqa: E402
+
+SORTIE_LOCALE = Path(LOCAL_OUT.removeprefix("file://")) / "graphes"   # data/processed[/france]/graphes
 
 # Palette (light) : ordre fixe = identité de la ville sur tous les graphiques
 COULEUR_VILLE = {"Paris": "#257de0", "Toulouse": "#f47230", "Rennes": "#00b894", "Montpellier": "#f2a600"}
@@ -205,8 +207,9 @@ def enregistrer(spark, fig, nom):
 
 def main():
     spark = session("graphes")
-    prix = lire_resultat(spark, "dvfplus/prix_m2_ville_annee").select("ville", "annee", "prix_m2_median").toPandas()
-    assurance = lire_resultat(spark, "assurance/prix_assurance_ville_annee").select(
+    etude = F.col("code_commune_ville").isin(codes_villes_etude(spark))   # en prod, les tables couvrent la France
+    prix = lire_resultat(spark, "dvfplus/prix_m2_ville_annee").where(etude).select("ville", "annee", "prix_m2_median").toPandas()
+    assurance = lire_resultat(spark, "assurance/prix_assurance_ville_annee").where(etude).select(
         "ville", "annee", "indice_prime_national").toPandas()
     serie = lire_resultat(spark, "croisement/prix_mensuel_meteo").toPandas()
     corr = lire_resultat(spark, "croisement/correlations").toPandas()
