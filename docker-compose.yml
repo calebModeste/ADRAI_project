@@ -1,0 +1,101 @@
+# docker compose up -d --build
+#
+# JupyterLab   http://localhost:8888
+# Spark        http://localhost:8080
+# HDFS         http://localhost:9870
+# Dashboard    http://localhost:8050
+
+x-spark: &spark
+  image: catastrophes/spark:latest
+  pull_policy: never
+  volumes:
+    - ./work:/home/jovyan/work
+
+services:
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    restart: always
+    ports:
+      - "9870:9870"
+      - "9000:9000"
+    volumes:
+      - hdfs_name:/hadoop/dfs/name
+    environment:
+      - CLUSTER_NAME=noaa
+    env_file:
+      - ./hadoop.env
+
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    hostname: datanode
+    restart: always
+    ports:
+      - "9864:9864"
+    volumes:
+      - hdfs_data:/hadoop/dfs/data
+    environment:
+      SERVICE_PRECONDITION: "namenode:9870"
+    env_file:
+      - ./hadoop.env
+
+  spark-master:
+    <<: *spark
+    build: ./docker
+    pull_policy: build
+    hostname: spark-master
+    ports:
+      - "8080:8080"
+      - "7077:7077"
+    command: ["/usr/local/spark/bin/spark-class", "org.apache.spark.deploy.master.Master"]
+
+  spark-worker-1:
+    <<: *spark
+    hostname: spark-worker-1
+    depends_on:
+      - spark-master
+    command: ["/usr/local/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker",
+              "spark://spark-master:7077", "--cores", "2", "--memory", "2G", "--work-dir", "/tmp/spark-work"]
+
+  spark-worker-2:
+    <<: *spark
+    hostname: spark-worker-2
+    depends_on:
+      - spark-master
+    command: ["/usr/local/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker",
+              "spark://spark-master:7077", "--cores", "2", "--memory", "2G", "--work-dir", "/tmp/spark-work"]
+
+  jupyter:
+    <<: *spark
+    container_name: noaa_jupyter
+    hostname: jupyter
+    depends_on:
+      - spark-master
+      - kafka
+      - namenode
+    ports:
+      - "8888:8888"
+      - "4040:4040"
+      - "8050:8050"
+    command: ["start-notebook.sh", "--IdentityProvider.token="]
+
+  kafka:
+    image: apache/kafka:3.9.1
+    hostname: kafka
+    ports:
+      - "9094:9094"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+volumes:
+  hdfs_name:
+  hdfs_data:
