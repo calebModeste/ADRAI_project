@@ -1,36 +1,41 @@
-# ADRAI
+# Bien Placé
 
-**Aide Décisionnelle et Risque Assurantiel Immobilier**
+**Où acheter en France ?** Prix, coût de détention, dynamique et risques, commune par commune.
 
-ADRAI est un projet d'aide à la décision pour évaluer le risque assurantiel des biens immobiliers. Il exploite des données immobilières et des données de risque (sinistres, aléas naturels, localisation, caractéristiques du bien) pour aider un assureur à estimer le niveau de risque d'un bien et à orienter ses décisions de souscription et de tarification.
+Bien Placé (anciennement ADRAI, *Aide Décisionnelle et Risque Assurantiel Immobilier*) aide un acheteur, qu'il veuille
+y vivre ou louer, à choisir une commune. Pour chacune des ≈ 35 000 communes de France, il réunit le prix au m², le
+rendement locatif brut, le coût de détention (taxe foncière, passoires thermiques), la dynamique (population,
+construction) et les risques (catastrophes naturelles, sols argileux, crues en temps réel), et situe chaque indicateur
+parmi toutes les communes de France.
 
-Projet de groupe réalisé dans le cadre du Master IA (module Spark).
+L'application **Bien Placé** (<http://localhost:8051>) donne la fiche d'une commune et compare jusqu'à 3 communes ; un
+**tableau de bord** détaillé (<http://localhost:8051/tableau-de-bord>) montre la carte, les séries et les contrôles.
+Méthode, sources et limites : [docs/ou-acheter.md](docs/ou-acheter.md).
 
-**Question traitée : où acheter en France ?** L'application **Bien Placé** (<http://localhost:8051>) répond pour chaque
-commune ; un tableau de bord détaillé (<http://localhost:8051/tableau-de-bord>) montre les cartes et les séries.
-Pour chaque commune, le projet réunit le prix, le coût de détention
-(taxe foncière, passoires thermiques), la dynamique (population, construction) et les risques (catastrophes naturelles,
-sols argileux, crues en temps réel). Méthode, sources et limites : [docs/ou-acheter.md](docs/ou-acheter.md).
+Projet de groupe réalisé dans le cadre du Master IA (module Spark). Le projet portait au départ sur le risque
+assurantiel ; il a été recentré sur l'achat, faute de prime d'assurance publiée par commune.
 
 ---
 
 ## Objectifs
 
-- Collecter, nettoyer et rassembler des données immobilières et des données de risque à grande échelle avec **Apache Spark**
-- Analyser les facteurs qui influencent le risque assurantiel d'un bien
-- Construire un indicateur ou un modèle de scoring du risque
-- Présenter les résultats sous une forme utile à la décision (indicateurs, visualisations)
+- Collecter, nettoyer et rassembler à grande échelle, avec **Apache Spark**, des données immobilières (ventes DVF+,
+  loyers, DPE, fiscalité, démographie) et des données de risque (arrêtés Cat Nat, argiles, cours d'eau)
+- Calculer, pour chaque commune, des indicateurs comparables et les situer parmi toutes les communes de France
+- Suivre en temps réel la hauteur des cours d'eau (Kafka + Spark Streaming)
+- Présenter les résultats sous une forme utile à la décision : application de recherche et tableau de bord
+- Plus tard : un modèle de score à partir de la table de synthèse (non commencé)
 
 ## Stack technique
 
 | Outil                  | Usage                            |
 | ---------------------- | -------------------------------- |
-| Apache Spark / PySpark | Traitement distribué des données |
+| Apache Spark / PySpark | Traitement distribué des données (batch) |
+| Spark Structured Streaming | Calcul en continu sur les hauteurs des cours d'eau |
 | HDFS                   | Stockage distribué des fichiers bruts, CSV et résultats |
 | Apache Kafka           | Ingestion des données temps réel |
 | Docker Compose         | Lancement de toute l'architecture |
-| Python                 | Analyse, modélisation            |
-| Spark MLlib            | Modèles de machine learning      |
+| Python (pyarrow, Chart.js, Leaflet) | Application Bien Placé et tableau de bord |
 | Jupyter Notebook       | Exploration et restitution       |
 
 ### Pourquoi cette stack
@@ -55,11 +60,11 @@ sols argileux, crues en temps réel). Méthode, sources et limites : [docs/ou-ac
 ```text
 ADRAI_project/
 ├── docker-compose.yml           # HDFS, Spark (master + 2 workers), Kafka, Jupyter
-├── docker-compose.override.yml  # ajoute le service init (téléchargement des données "où acheter")
+├── docker-compose.override.yml  # ajoute le service init (téléchargement des données Bien Placé)
 ├── docker/                      # image Spark + Jupyter
 ├── work/                        # partie météo (NOAA) : code, notebook, temps réel, dashboard
 │   └── README.md                # documentation de la partie météo
-├── src/                         # partie "où acheter en France ?", un dossier par dataset
+├── src/                         # partie Bien Placé, un dossier par dataset
 │   ├── referentiel/             # communes, départements, contours (carte, périmètre prod)
 │   ├── dvf/                     # DVF Etalab (2021-2025)
 │   ├── dvfplus/                 # DVF+ Cerema (2014-2025) : prix, ventes géolocalisées
@@ -122,7 +127,7 @@ spark-submit evenements.py
 spark-submit agregats.py
 ```
 
-**Partie "où acheter en France ?"** (détail dans [docs/ou-acheter.md](docs/ou-acheter.md)) :
+**Partie Bien Placé** (détail dans [docs/ou-acheter.md](docs/ou-acheter.md)) :
 
 ```bash
 sh scripts/run_jobs.sh             # tous les jobs batch + contrôle qualité, puis temps réel et dashboard
@@ -169,4 +174,4 @@ Les processus temps réel de la partie météo se relancent comme indiqué dans 
 
 ---
 
-_Projet académique – Master IA_
+_Bien Placé (anciennement ADRAI) – projet académique, Master IA_
