@@ -4,10 +4,14 @@ Toutes les valeurs réglables passent par des variables d'environnement, avec de
 qui correspondent à docker-compose.yml + docker-compose.override.yml.
 
 Convention des chemins HDFS (sous /data, la partie météo utilise /noaa) :
-    /data/raw        fichiers tels que téléchargés (CSV, .csv.gz, .zip)
-    /data/staging    fichiers extraits des archives, pour que Spark puisse les lire
-    /data/ref        tables de référence saisies à la main (data/ref/ du dépôt)
-    /data/processed  résultats (Parquet), copiés en CSV dans data/processed/ du dépôt
+    /data/raw/<dataset>/        fichiers tels que téléchargés (CSV, .csv.gz, .zip)
+    /data/staging/<dataset>/    fichiers extraits des archives, pour que Spark puisse les lire
+    /data/ref/                  tables de référence saisies à la main (data/ref/ du dépôt)
+    /data/processed/<dataset>/  résultats (Parquet), copiés en CSV dans data/processed/<dataset>/
+
+<dataset> : dvf (DVF Etalab), dvfplus (DVF+ Cerema), stats_dvf (Statistiques DVF Etalab),
+terralyse (contrôle), assurance. Les noms de résultats passés à ecrire() / lire_resultat()
+s'écrivent donc "<dataset>/<table>".
 """
 
 import os
