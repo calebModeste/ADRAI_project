@@ -12,6 +12,8 @@ NAMENODE_HTTP=${NAMENODE_HTTP:-http://namenode:9870}
 HDFS_USER=${HDFS_USER:-root}
 DVF_YEARS=${DVF_YEARS:-"2021 2022 2023 2024 2025"}
 FORCE=${FORCE:-0}
+# test : régions DVF+ des 4 villes de l'étude ; prod : toute la France (voir .env à la racine)
+ADRAI_MODE=${ADRAI_MODE:-test}
 
 DVF_BASE="https://files.data.gouv.fr/geo-dvf/latest/csv"
 TERRALYSE_URL="https://static.data.gouv.fr/resources/prix-immobilier-par-commune-ventes-2014-a-2025-dvf-millesime-2026/20261026-112727/prix-immobilier-communes-series-2014-2025.csv"
@@ -23,7 +25,22 @@ STATS_DVF_URL="https://data-pipeline-open.s3.sbg.io.cloud.ovh.net/dvf/stats_dvf.
 # Édition octobre 2026 (ED261), format CSV. Les identifiants Box changent à chaque édition : les mettre à jour ici.
 #   R011 = Île-de-France (Paris), R053 = Bretagne (Rennes), R076 = Occitanie (Toulouse, Montpellier)
 DVFPLUS_URL="https://cerema.app.box.com/index.php?rm=box_download_shared_file&vanity_name=dvfplus-opendata&file_id="
-DVFPLUS_FILES=${DVFPLUS_FILES:-"R011:f_2594554173489 R053:f_2594555958583 R076:f_2594559155087"}
+#   Liste complète (prod) : 13 régions de métropole + 4 DOM (Mayotte n'est pas dans DVF).
+#   Les régions du mode test doivent rester celles de REGIONS_DVFPLUS_TEST dans src/commun.py.
+DVFPLUS_FILES_TEST="R011:f_2594554173489 R053:f_2594555958583 R076:f_2594559155087"
+DVFPLUS_FILES_PROD="R011:f_2594554173489 R024:f_2594551777700 R027:f_2594556073757 R028:f_2594556848847
+R032:f_2594552941588 R044:f_2594553632470 R052:f_2594554339071 R053:f_2594555958583 R075:f_2594545079047
+R076:f_2594559155087 R084:f_2594556515946 R093:f_2594557671836 R094:f_2594554650688
+R001:f_2594539667862 R002:f_2594550688705 R003:f_2594552620615 R004:f_2594550231690"
+case "$ADRAI_MODE" in
+    test) DVFPLUS_FILES=${DVFPLUS_FILES:-$DVFPLUS_FILES_TEST} ;;
+    prod) DVFPLUS_FILES=${DVFPLUS_FILES:-$DVFPLUS_FILES_PROD} ;;
+    *) echo "[init] ADRAI_MODE doit valoir test ou prod (reçu : $ADRAI_MODE)"; exit 1 ;;
+esac
+# Contours des communes (arrondissements de Paris, Lyon, Marseille compris) et des départements,
+# IGN Admin Express simplifié à 100 m (Etalab) : carte du dashboard et référentiel des communes en prod
+CONTOURS_BASE="https://etalab-datasets.geo.data.gouv.fr/contours-administratifs/2025/geojson"
+CONTOURS_FILES="communes-100m.geojson.gz departements-100m.geojson.gz"
 
 log() { echo "[init] $*"; }
 
@@ -72,6 +89,8 @@ hdfs_put() {  # hdfs_put <fichier local> <chemin HDFS>
     log "HDFS <- $2"
 }
 
+log "mode $ADRAI_MODE"
+
 # 1. Téléchargement dans le volume ----------------------------------------
 for y in $DVF_YEARS; do
     download "$DVF_BASE/$y/full.csv.gz" "$DATA_DIR/dvf/$y/full.csv.gz"
@@ -92,6 +111,9 @@ for item in $DVFPLUS_FILES; do
         touch "$dir/.extrait"
     fi
 done
+for f in $CONTOURS_FILES; do
+    download "$CONTOURS_BASE/$f" "$DATA_DIR/contours/$f"
+done
 
 # 2. Copie dans HDFS --------------------------------------------------------
 wait_hdfs
@@ -107,6 +129,9 @@ for item in $DVFPLUS_FILES; do
     for f in "$DATA_DIR/dvfplus/$region"/*.csv; do
         hdfs_put "$f" "/data/staging/dvfplus/region=$region/$(basename "$f")"
     done
+done
+for f in $CONTOURS_FILES; do
+    hdfs_put "$DATA_DIR/contours/$f" "/data/raw/contours/$f"
 done
 # Tables de référence : même arborescence que data/ref/ du dépôt (villes.csv, assurance/*.csv)
 for f in "$REF_DIR"/*.csv "$REF_DIR"/*/*.csv; do
