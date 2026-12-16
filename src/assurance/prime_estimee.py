@@ -9,7 +9,7 @@ jamais une donnée observée (colonne est_estimation = true dans toutes les lign
 Entrées (HDFS) :
     /data/ref/assurance_indice_national.csv   indice base 100 (2019), Le Comparateur Assurance
     /data/ref/assurance_prix_villes.csv       prime moyenne par ville (instantané), même source
-    /data/processed/prix_m2_ville_annee       produit par src/prix/dvf_prix_communes.py
+    /data/processed/prix_m2_dvfplus_ville_annee   produit par src/prix/dvfplus_prix_communes.py (2014-2026)
 
 Sortie (HDFS Parquet + CSV local) :
     prix_assurance_ville_annee   clé code_commune_ville × annee
@@ -22,7 +22,9 @@ from pyspark.sql import functions as F
 
 HDFS = os.environ.get("HDFS_URL", "hdfs://namenode:9000")
 LOCAL_OUT = "file:///opt/project/data/processed"
-ANNEE_BASE_EVOLUTION = 2021  # première année DVF disponible pour toutes nos villes
+ANNEE_BASE_EVOLUTION = 2019  # année de base de l'indice des primes (base 100)
+PREMIERE_ANNEE = 2019       # avant 2019, pas d'indice de prime : on ne garde pas ces années
+ANNEE_PARTIELLE = 2026      # DVF+ ne couvre que le 1er semestre 2026
 
 
 def main():
@@ -44,7 +46,9 @@ def main():
     indice_ref = indice.select(
         F.col("annee").alias("annee_ref"), F.col("indice_prime_national").alias("indice_ref")
     )
-    prix = spark.read.parquet(f"{HDFS}/data/processed/prix_m2_ville_annee")
+    prix = spark.read.parquet(f"{HDFS}/data/processed/prix_m2_dvfplus_ville_annee").where(
+        F.col("annee") >= PREMIERE_ANNEE
+    )
 
     w = Window.partitionBy("code_commune_ville")
     base = lambda col: F.first(
@@ -61,6 +65,7 @@ def main():
             F.round(F.col("prime_ref_eur") * F.col("indice_prime_national") / F.col("indice_ref"), 2),
         )
         .withColumn("est_estimation", F.lit(True))
+        .withColumn("annee_partielle", F.col("annee") == ANNEE_PARTIELLE)
         # Évolutions depuis 2021 (en %), pour comparer la dynamique prix / prime
         .withColumn(
             f"evol_prix_m2_depuis_{ANNEE_BASE_EVOLUTION}_pct",
@@ -73,7 +78,7 @@ def main():
         .select(
             "code_commune_ville", "ville", "code_departement", "annee",
             "prix_m2_median", "prix_m2_median_appartement", "prix_m2_median_maison", "ventes",
-            "indice_prime_national", "coef_prime_ville", "prime_estimee_eur", "statut_prime", "est_estimation",
+            "indice_prime_national", "coef_prime_ville", "prime_estimee_eur", "statut_prime", "est_estimation", "annee_partielle",
             f"evol_prix_m2_depuis_{ANNEE_BASE_EVOLUTION}_pct", f"evol_prime_depuis_{ANNEE_BASE_EVOLUTION}_pct",
         )
         .orderBy("ville", "annee")

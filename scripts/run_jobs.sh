@@ -16,5 +16,6 @@ submit() {
 
 submit /opt/project/src/prix/dvf_prix_communes.py "$@"
 submit /opt/project/src/prix/stats_dvf_mensuel.py
+submit /opt/project/src/prix/dvfplus_prix_communes.py
 submit /opt/project/src/assurance/prime_estimee.py
 echo "Résultats : HDFS /data/processed/ (Parquet) et data/processed/ (CSV)"

@@ -18,6 +18,12 @@ TERRALYSE_URL="https://static.data.gouv.fr/resources/prix-immobilier-par-commune
 # Statistiques DVF (Etalab) : nb de ventes, moyenne et médiane €/m² par mois, du national à la section cadastrale
 # https://www.data.gouv.fr/datasets/statistiques-dvf
 STATS_DVF_URL="https://data-pipeline-open.s3.sbg.io.cloud.ovh.net/dvf/stats_dvf.csv"
+# DVF+ open-data (Cerema) : une ligne par vente, depuis 2014, géolocalisée (Lambert 93), une archive par région.
+# https://www.data.gouv.fr/datasets/dvf-open-data -> https://cerema.app.box.com/v/dvfplus-opendata
+# Édition octobre 2026 (ED261), format CSV. Les identifiants Box changent à chaque édition : les mettre à jour ici.
+#   R011 = Île-de-France (Paris), R053 = Bretagne (Rennes), R076 = Occitanie (Toulouse, Montpellier)
+DVFPLUS_URL="https://cerema.app.box.com/index.php?rm=box_download_shared_file&vanity_name=dvfplus-opendata&file_id="
+DVFPLUS_FILES=${DVFPLUS_FILES:-"R011:f_2594554173489 R053:f_2594555958583 R076:f_2594559155087"}
 
 log() { echo "[init] $*"; }
 
@@ -48,7 +54,16 @@ wait_hdfs() {  # attend que le namenode réponde et qu'au moins un datanode soit
     log "HDFS prêt"
 }
 
+hdfs_taille() {  # taille d'un fichier HDFS en octets (vide s'il n'existe pas)
+    curl -fs "$NAMENODE_HTTP/webhdfs/v1$1?op=GETFILESTATUS&user.name=$HDFS_USER" \
+        | grep -oE '"length":[0-9]+' | cut -d: -f2
+}
+
 hdfs_put() {  # hdfs_put <fichier local> <chemin HDFS>
+    if [ "$FORCE" != "1" ] && [ "$(hdfs_taille "$2")" = "$(wc -c < "$1" | tr -d ' ')" ]; then
+        log "déjà dans HDFS : $2"
+        return
+    fi
     curl -fsS -X PUT "$NAMENODE_HTTP/webhdfs/v1$(dirname "$2")?op=MKDIRS&user.name=$HDFS_USER" >/dev/null
     # WebHDFS : le namenode répond par une redirection vers le datanode qui reçoit les octets
     location=$(curl -fsS -X PUT -o /dev/null -w '%{redirect_url}' \
@@ -63,6 +78,20 @@ for y in $DVF_YEARS; do
 done
 download "$TERRALYSE_URL" "$DATA_DIR/terralyse/prix-immobilier-communes-series-2014-2025.csv"
 download "$STATS_DVF_URL" "$DATA_DIR/stats_dvf/stats_dvf.csv"
+for item in $DVFPLUS_FILES; do
+    region=${item%%:*}
+    zip="$DATA_DIR/dvfplus/DVF_PLUS_CSV_$region.zip"
+    dir="$DATA_DIR/dvfplus/$region"
+    download "$DVFPLUS_URL${item#*:}" "$zip"
+    # Spark ne lit pas le zip : on en extrait les CSV (un par région, ou un par département pour
+    # les grandes régions). L'archive d'origine est gardée telle quelle.
+    if [ ! -f "$dir/.extrait" ] || [ "$FORCE" = "1" ]; then
+        rm -rf "$dir" && mkdir -p "$dir"
+        log "extraction : $zip"
+        unzip -o -q -j "$zip" '1_DONNEES_LIVRAISON/*.csv' -d "$dir"
+        touch "$dir/.extrait"
+    fi
+done
 
 # 2. Copie dans HDFS --------------------------------------------------------
 wait_hdfs
@@ -72,6 +101,13 @@ done
 hdfs_put "$DATA_DIR/terralyse/prix-immobilier-communes-series-2014-2025.csv" \
          "/data/raw/terralyse/prix-immobilier-communes-series-2014-2025.csv"
 hdfs_put "$DATA_DIR/stats_dvf/stats_dvf.csv" "/data/raw/stats_dvf/stats_dvf.csv"
+for item in $DVFPLUS_FILES; do
+    region=${item%%:*}
+    hdfs_put "$DATA_DIR/dvfplus/DVF_PLUS_CSV_$region.zip" "/data/raw/dvfplus/DVF_PLUS_CSV_$region.zip"
+    for f in "$DATA_DIR/dvfplus/$region"/*.csv; do
+        hdfs_put "$f" "/data/staging/dvfplus/region=$region/$(basename "$f")"
+    done
+done
 for f in "$REF_DIR"/*.csv; do
     hdfs_put "$f" "/data/ref/$(basename "$f")"
 done
