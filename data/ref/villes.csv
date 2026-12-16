@@ -1,36 +1,7 @@
 code_insee,nom,ville,code_commune_ville,code_departement
-06088,Nice,Nice,06088,06
-13201,Marseille 1er,Marseille,13055,13
-13202,Marseille 2e,Marseille,13055,13
-13203,Marseille 3e,Marseille,13055,13
-13204,Marseille 4e,Marseille,13055,13
-13205,Marseille 5e,Marseille,13055,13
-13206,Marseille 6e,Marseille,13055,13
-13207,Marseille 7e,Marseille,13055,13
-13208,Marseille 8e,Marseille,13055,13
-13209,Marseille 9e,Marseille,13055,13
-13210,Marseille 10e,Marseille,13055,13
-13211,Marseille 11e,Marseille,13055,13
-13212,Marseille 12e,Marseille,13055,13
-13213,Marseille 13e,Marseille,13055,13
-13214,Marseille 14e,Marseille,13055,13
-13215,Marseille 15e,Marseille,13055,13
-13216,Marseille 16e,Marseille,13055,13
 31555,Toulouse,Toulouse,31555,31
-33063,Bordeaux,Bordeaux,33063,33
 34172,Montpellier,Montpellier,34172,34
 35238,Rennes,Rennes,35238,35
-44109,Nantes,Nantes,44109,44
-59350,Lille,Lille,59350,59
-69381,Lyon 1er,Lyon,69123,69
-69382,Lyon 2e,Lyon,69123,69
-69383,Lyon 3e,Lyon,69123,69
-69384,Lyon 4e,Lyon,69123,69
-69385,Lyon 5e,Lyon,69123,69
-69386,Lyon 6e,Lyon,69123,69
-69387,Lyon 7e,Lyon,69123,69
-69388,Lyon 8e,Lyon,69123,69
-69389,Lyon 9e,Lyon,69123,69
 75101,Paris 1er,Paris,75056,75
 75102,Paris 2e,Paris,75056,75
 75103,Paris 3e,Paris,75056,75

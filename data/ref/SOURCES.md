@@ -2,7 +2,7 @@
 
 | Fichier | Contenu | Source |
 |---|---|---|
-| `villes.csv` | Les 52 codes INSEE du périmètre : 7 communes + arrondissements de Paris (20), Marseille (16), Lyon (9). `code_commune_ville` = code de la commune entière (75056, 13055, 69123), pour joindre avec GASPAR. | Généré depuis le fichier Terralyse (DVF) |
+| `villes.csv` | Les 23 codes INSEE du périmètre actuel (les 4 villes de la partie météo) : Toulouse, Rennes, Montpellier + les 20 arrondissements de Paris. `code_commune_ville` = code de la commune entière (75056 pour Paris), pour joindre avec CatNat/météo ; `ville` = même nom que dans work/config.py. | Généré depuis le fichier Terralyse (DVF) |
 | `assurance_indice_national.csv` | Indice national du prix de l'assurance habitation, base 100 en 2019, de 2019 à 2026 | Le Comparateur Assurance, baromètre de juillet 2026 (graphique p. 2) |
 | `assurance_prix_villes.csv` | Prime moyenne par ville (instantané) et moyenne nationale du même site | lecomparateurassurance.com, pages « prix par ville », relevé manuel le 16/12/2026 |
 

@@ -1,6 +1,6 @@
 # Partie prix immobiliers et primes d'assurance
 
-Prix au m² et prime d'assurance habitation **estimée**, par ville et par année (2021-2025), pour les 10 villes du brief : Paris, Marseille, Nice, Lyon, Nantes, Toulouse, Montpellier, Bordeaux, Rennes, Lille.
+Prix au m² et prime d'assurance habitation **estimée**, par ville et par année (2021-2025), et par mois (juillet 2021 - juin 2026), pour les 4 villes de la partie météo : Paris, Toulouse, Rennes, Montpellier. Le périmètre se règle dans data/ref/villes.csv.
 
 ## Architecture
 
@@ -37,9 +37,11 @@ data/ref/                        tables saisies à la main, sources dans data/re
 
 | Table (HDFS `/data/processed/`) | Clé | Contenu |
 |---|---|---|
-| `prix_m2_commune_annee` | code INSEE × année (arrondissements à Paris, Lyon, Marseille) | médianes €/m² (tout, appartements, maisons, neuf), nombres de ventes |
-| `prix_m2_ville_annee` | code de la ville entière (75056, 13055, 69123…) × année | idem, à l'échelle de la ville : clé de jointure avec CatNat/météo |
-| `controle_terralyse` | code INSEE × année | écart entre notre médiane et celle de Terralyse (écart moyen 0,95 %) |
+| `prix_m2_commune_annee` | code INSEE × année (arrondissements à Paris) | médianes €/m² (tout, appartements, maisons, neuf), nombres de ventes |
+| `prix_m2_ville_annee` | code de la ville entière (75056 pour Paris) × année | idem, à l'échelle de la ville : clé de jointure avec CatNat/météo |
+| `controle_terralyse` | code INSEE × année | écart entre notre médiane et celle de Terralyse (écart moyen 0,64 %, max 2 % sur les 4 villes) |
+| `prix_mensuel_commune` | ville entière et arrondissements × mois | Statistiques DVF d'Etalab : ventes, médiane et moyenne €/m², juillet 2021 - juin 2026 |
+| `prix_mensuel_section` | section cadastrale × mois | idem, à l'échelle du sous-quartier (pour croiser plus tard avec des zonages de risque) |
 | `prix_assurance_ville_annee` | ville × année | prix, indice national des primes, prime estimée, évolutions depuis 2021 |
 
 ## Méthode prix
@@ -55,5 +57,6 @@ Toutes les lignes portent `est_estimation = true`. Sources et limites : [data/re
 ## Sources
 
 - DVF géolocalisées (DGFiP / Etalab, Licence Ouverte 2.0)
+- Etalab, [Statistiques DVF](https://www.data.gouv.fr/datasets/statistiques-dvf) (séries mensuelles ; méthode un peu différente : neuf et adjudications inclus, pas de filtre des extrêmes)
 - Terralyse, prix immobilier par commune (« Source : Terralyse »)
 - Le Comparateur Assurance : baromètre habitation juillet 2026 et prix par ville

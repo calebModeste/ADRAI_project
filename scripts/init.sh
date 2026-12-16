@@ -15,6 +15,9 @@ FORCE=${FORCE:-0}
 
 DVF_BASE="https://files.data.gouv.fr/geo-dvf/latest/csv"
 TERRALYSE_URL="https://static.data.gouv.fr/resources/prix-immobilier-par-commune-ventes-2014-a-2025-dvf-millesime-2026/20261026-112727/prix-immobilier-communes-series-2014-2025.csv"
+# Statistiques DVF (Etalab) : nb de ventes, moyenne et médiane €/m² par mois, du national à la section cadastrale
+# https://www.data.gouv.fr/datasets/statistiques-dvf
+STATS_DVF_URL="https://data-pipeline-open.s3.sbg.io.cloud.ovh.net/dvf/stats_dvf.csv"
 
 log() { echo "[init] $*"; }
 
@@ -59,6 +62,7 @@ for y in $DVF_YEARS; do
     download "$DVF_BASE/$y/full.csv.gz" "$DATA_DIR/dvf/$y/full.csv.gz"
 done
 download "$TERRALYSE_URL" "$DATA_DIR/terralyse/prix-immobilier-communes-series-2014-2025.csv"
+download "$STATS_DVF_URL" "$DATA_DIR/stats_dvf/stats_dvf.csv"
 
 # 2. Copie dans HDFS --------------------------------------------------------
 wait_hdfs
@@ -67,6 +71,7 @@ for y in $DVF_YEARS; do
 done
 hdfs_put "$DATA_DIR/terralyse/prix-immobilier-communes-series-2014-2025.csv" \
          "/data/raw/terralyse/prix-immobilier-communes-series-2014-2025.csv"
+hdfs_put "$DATA_DIR/stats_dvf/stats_dvf.csv" "/data/raw/stats_dvf/stats_dvf.csv"
 for f in "$REF_DIR"/*.csv; do
     hdfs_put "$f" "/data/ref/$(basename "$f")"
 done

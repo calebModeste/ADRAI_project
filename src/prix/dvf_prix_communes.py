@@ -2,7 +2,7 @@
 
 Entrées (HDFS) :
     /data/raw/dvf/<année>/full.csv.gz     DVF géolocalisées (une ligne par local ou parcelle)
-    /data/ref/villes.csv                  périmètre (52 codes INSEE, arrondissements compris)
+    /data/ref/villes.csv                  périmètre (codes INSEE, arrondissements de Paris compris)
     /data/raw/terralyse/...series...csv   agrégat Terralyse, pour contrôler nos chiffres
 
 Sorties (HDFS, Parquet + copie CSV locale dans data/processed/) :
