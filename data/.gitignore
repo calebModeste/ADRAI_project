@@ -1,0 +1,4 @@
+# Données téléchargées ou produites : jamais versionnées (volume Docker / HDFS).
+# Les tables de référence saisies à la main (data/ref/) restent versionnées.
+raw/
+processed/
