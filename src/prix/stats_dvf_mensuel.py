@@ -16,13 +16,13 @@ Sorties (HDFS Parquet + CSV local) :
     prix_mensuel_section   sections cadastrales des communes du périmètre × mois
 """
 
-import os
+import sys
+from pathlib import Path
 
-from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
-HDFS = os.environ.get("HDFS_URL", "hdfs://namenode:9000")
-LOCAL_OUT = "file:///opt/project/data/processed"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # src/ : modules communs
+from commun import RAW, ecrire, lire_csv, lire_villes, session  # noqa: E402
 
 MESURES = [
     "nb_ventes_apt_maison", "med_prix_m2_apt_maison", "moy_prix_m2_apt_maison",
@@ -31,17 +31,10 @@ MESURES = [
 ]
 
 
-def ecrire(df, nom):
-    df.write.mode("overwrite").parquet(f"{HDFS}/data/processed/{nom}")
-    df.coalesce(1).write.mode("overwrite").option("header", True).csv(f"{LOCAL_OUT}/{nom}")
-    print(f"[stats_dvf] écrit : {nom} ({df.count()} lignes)")
-
-
 def main():
-    spark = SparkSession.builder.appName("adrai-stats-dvf-mensuel").getOrCreate()
-    spark.sparkContext.setLogLevel("WARN")
+    spark = session("stats-dvf-mensuel")
 
-    villes = spark.read.option("header", True).csv(f"{HDFS}/data/ref/villes.csv")
+    villes = lire_villes(spark)
     # Codes du périmètre : arrondissements/communes ET villes entières (75056 pour Paris)
     codes = (
         villes.select(F.col("code_insee").alias("code"), "ville", "code_commune_ville")
@@ -50,7 +43,7 @@ def main():
     )
 
     stats = (
-        spark.read.option("header", True).csv(f"{HDFS}/data/raw/stats_dvf/stats_dvf.csv")
+        lire_csv(spark, f"{RAW}/stats_dvf/stats_dvf.csv")
         .select(
             "code_geo", "libelle_geo", "code_parent", "echelle_geo", "annee_mois",
             *[F.col(c).cast("int").alias(c) for c in MESURES],

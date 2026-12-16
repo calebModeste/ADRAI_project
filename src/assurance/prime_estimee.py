@@ -15,28 +15,28 @@ Sortie (HDFS Parquet + CSV local) :
     prix_assurance_ville_annee   clé code_commune_ville × annee
 """
 
-import os
+import sys
+from pathlib import Path
 
-from pyspark.sql import SparkSession, Window
+from pyspark.sql import Window
 from pyspark.sql import functions as F
 
-HDFS = os.environ.get("HDFS_URL", "hdfs://namenode:9000")
-LOCAL_OUT = "file:///opt/project/data/processed"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # src/ : modules communs
+from commun import REF, ecrire, lire_csv, lire_resultat, session  # noqa: E402
+
 ANNEE_BASE_EVOLUTION = 2019  # année de base de l'indice des primes (base 100)
 PREMIERE_ANNEE = 2019       # avant 2019, pas d'indice de prime : on ne garde pas ces années
 ANNEE_PARTIELLE = 2026      # DVF+ ne couvre que le 1er semestre 2026
 
 
 def main():
-    spark = SparkSession.builder.appName("adrai-prime-estimee").getOrCreate()
-    spark.sparkContext.setLogLevel("WARN")
-    lire = lambda chemin: spark.read.option("header", True).csv(f"{HDFS}{chemin}")
+    spark = session("prime-estimee")
 
-    indice = lire("/data/ref/assurance_indice_national.csv").select(
+    indice = lire_csv(spark, f"{REF}/assurance_indice_national.csv").select(
         F.col("annee").cast("int").alias("annee"),
         F.col("indice_prime_national").cast("double").alias("indice_prime_national"),
     )
-    villes = lire("/data/ref/assurance_prix_villes.csv").select(
+    villes = lire_csv(spark, f"{REF}/assurance_prix_villes.csv").select(
         "code_commune_ville",
         F.col("prime_moyenne_ville_eur").cast("double").alias("prime_ref_eur"),
         F.col("moyenne_nationale_eur").cast("double").alias("moyenne_nationale_eur"),
@@ -46,12 +46,12 @@ def main():
     indice_ref = indice.select(
         F.col("annee").alias("annee_ref"), F.col("indice_prime_national").alias("indice_ref")
     )
-    prix = spark.read.parquet(f"{HDFS}/data/processed/prix_m2_dvfplus_ville_annee").where(
+    prix = lire_resultat(spark, "prix_m2_dvfplus_ville_annee").where(
         F.col("annee") >= PREMIERE_ANNEE
     )
 
     w = Window.partitionBy("code_commune_ville")
-    base = lambda col: F.first(
+    base = lambda col: F.first(  # noqa: E731  valeur de l'année de base, par ville
         F.when(F.col("annee") == ANNEE_BASE_EVOLUTION, F.col(col)), ignorenulls=True
     ).over(w)
 
@@ -66,7 +66,7 @@ def main():
         )
         .withColumn("est_estimation", F.lit(True))
         .withColumn("annee_partielle", F.col("annee") == ANNEE_PARTIELLE)
-        # Évolutions depuis 2021 (en %), pour comparer la dynamique prix / prime
+        # Évolutions depuis l'année de base (en %), pour comparer la dynamique prix / prime
         .withColumn(
             f"evol_prix_m2_depuis_{ANNEE_BASE_EVOLUTION}_pct",
             F.round(100 * (F.col("prix_m2_median") / base("prix_m2_median") - 1), 1),
@@ -84,8 +84,7 @@ def main():
         .orderBy("ville", "annee")
     )
 
-    table.write.mode("overwrite").parquet(f"{HDFS}/data/processed/prix_assurance_ville_annee")
-    table.coalesce(1).write.mode("overwrite").option("header", True).csv(f"{LOCAL_OUT}/prix_assurance_ville_annee")
+    ecrire(table, "prix_assurance_ville_annee")
     table.show(60, truncate=False)
     spark.stop()
 

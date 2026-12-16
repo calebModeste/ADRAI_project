@@ -20,7 +20,8 @@ data.gouv.fr + Box Cerema ──(scripts/init.sh, conteneur "init")──> volum
 ```bash
 docker compose up -d --build   # même commande que la partie météo ; "init" charge les données
 docker compose logs -f init    # suivre le téléchargement (≈ 1,3 Go) ; HDFS : ≈ 1,2 Go bruts + 2,6 Go extraits
-sh scripts/run_jobs.sh         # les 4 jobs Spark (≈ 3 min)
+sh scripts/run_jobs.sh         # les 4 jobs Spark + le contrôle qualité (≈ 3 min 30)
+sh scripts/run_jobs.sh dvfplus # un seul job : dvf | stats | dvfplus | assurance | qualite
 ```
 
 ## Fichiers
@@ -28,11 +29,14 @@ sh scripts/run_jobs.sh         # les 4 jobs Spark (≈ 3 min)
 ```text
 docker-compose.override.yml      service init + montage de src/ dans les conteneurs Spark
 scripts/init.sh                  téléchargement DVF, DVF+, Statistiques DVF, Terralyse -> volume -> HDFS
-scripts/run_jobs.sh              lance les 4 jobs Spark
+scripts/run_jobs.sh              lance les jobs Spark puis le contrôle qualité ; s'arrête à la première erreur
+src/commun.py                    configuration (variables d'environnement), chemins HDFS, lecture / écriture
+src/prix/methode.py              méthode de calcul du prix au m² (seuils, agrégation), commune à DVF et DVF+
 src/prix/dvf_prix_communes.py    Spark : médiane €/m² 2021-2025 depuis DVF Etalab brut, contrôle Terralyse
 src/prix/stats_dvf_mensuel.py    Spark : séries mensuelles Etalab (ville, arrondissement, section cadastrale)
 src/prix/dvfplus_prix_communes.py  Spark : médiane €/m² 2014-2026 depuis DVF+ (Cerema), contrôle DVF Etalab
 src/assurance/prime_estimee.py   Spark : prime estimée par ville et année, croisée avec les prix
+src/controle/qualite.py          Spark : contrôle qualité des résultats (échoue si une règle n'est pas respectée)
 data/ref/                        tables saisies à la main, sources dans data/ref/SOURCES.md
 ```
 
@@ -51,9 +55,28 @@ data/ref/                        tables saisies à la main, sources dans data/re
 | `ventes_dvfplus` | une ligne par vente | prix, surface, type, coordonnées Lambert 93 : **HDFS seulement**, données individuelles jamais exportées |
 | `prix_assurance_ville_annee` | ville × année, 2019 - 2026 | prix (DVF+), indice national des primes, prime estimée, évolutions depuis 2019 (base de l'indice) |
 
+## Contrôle qualité
+
+`src/controle/qualite.py` tourne en dernier et fait échouer `run_jobs.sh` si une règle n'est pas respectée :
+tables non vides, clés uniques, prix pour chaque ville de 2014 à 2025, médianes dans les bornes de la méthode,
+écart moyen < 2 % avec Terralyse et < 1 % entre DVF+ et DVF Etalab, prime toujours marquée comme estimation.
+
+## Conventions
+
+- **Chemins HDFS** sous `/data` (la partie météo utilise `/noaa`) : `raw` = fichiers tels que téléchargés,
+  `staging` = fichiers extraits des archives, `ref` = tables saisies à la main, `processed` = résultats Parquet.
+- **Clés** : `code_insee` (5 caractères, lu en texte) et `annee` ; `code_commune_ville` (75056 pour Paris) et
+  le nom `ville` (identique à `work/config.py`) pour joindre avec la météo.
+- **Configuration** : variables d'environnement lues dans `src/commun.py` (`HDFS_URL`, `ADRAI_LOCAL_OUT`) ;
+  seuils de la méthode prix dans `src/prix/methode.py`, nulle part ailleurs.
+- **Ajouter une ville** : une ligne par code INSEE dans `data/ref/villes.csv`, sa prime dans
+  `data/ref/assurance_prix_villes.csv`, et la région DVF+ correspondante dans `DVFPLUS_FILES` (`scripts/init.sh`).
+- **Données individuelles** (une ligne par vente) : HDFS seulement (`ecrire(..., csv_local=False)`), jamais publiées.
+- **Fins de ligne** : LF partout (`.gitattributes`), les scripts tournent dans des conteneurs Linux.
+
 ## Méthode prix
 
-Une vente = un acte DVF ; on garde les actes portant sur un seul logement (maison ou appartement, dépendances admises), surface 20-500 m², prix 1 000-50 000 €/m². Le neuf (VEFA) est compté à part. Médiane exacte, laissée vide sous 5 ventes. Même méthode que Terralyse, ce qui permet de contrôler nos chiffres.
+Une vente = un acte DVF ; on garde les actes portant sur un seul logement (maison ou appartement, dépendances admises), surface 20-500 m², prix 1 000-50 000 €/m². Le neuf (VEFA) est compté à part. Médiane exacte, laissée vide sous 5 ventes. Même méthode que Terralyse, ce qui permet de contrôler nos chiffres. Code : `src/prix/methode.py`.
 
 ## Prime d'assurance : une estimation
 

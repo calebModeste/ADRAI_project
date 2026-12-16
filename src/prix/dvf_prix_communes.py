@@ -1,47 +1,40 @@
-"""Prix médian au m² par commune et par année, calculé avec Spark depuis les DVF brutes.
+"""Prix médian au m² par commune et par année (2021-2025), calculé avec Spark depuis les DVF brutes d'Etalab.
 
 Entrées (HDFS) :
     /data/raw/dvf/<année>/full.csv.gz     DVF géolocalisées (une ligne par local ou parcelle)
     /data/ref/villes.csv                  périmètre (codes INSEE, arrondissements de Paris compris)
     /data/raw/terralyse/...series...csv   agrégat Terralyse, pour contrôler nos chiffres
 
-Sorties (HDFS, Parquet + copie CSV locale dans data/processed/) :
-    prix_m2_commune_annee   clé code_insee × annee (arrondissements pour Paris/Lyon/Marseille)
-    prix_m2_ville_annee     clé code_commune_ville × annee (Paris = 75056, etc.), pour joindre GASPAR
+Sorties (HDFS /data/processed en Parquet + copie CSV dans data/processed/) :
+    prix_m2_commune_annee   clé code_insee × annee (arrondissements pour Paris)
+    prix_m2_ville_annee     clé code_commune_ville × annee (Paris = 75056), pour joindre avec la météo
     controle_terralyse      écart entre notre médiane et celle de Terralyse
 
-Méthode (alignée sur Terralyse) :
-    - une vente = un acte (id_mutation) ; on garde les actes "Vente" (ancien) et
-      "Vente en l'état futur d'achèvement" (neuf, compté à part) ;
-    - on ne garde que les actes portant sur exactement UN logement (maison ou appartement),
-      dépendances autorisées, aucun autre local, une seule valeur foncière ;
-    - prix_m2 = valeur_fonciere / surface_reelle_bati du logement ;
-    - filtres : surface 20-500 m², prix 1 000-50 000 €/m² ;
-    - médiane exacte ; laissée vide sous 5 ventes.
+Méthode : voir src/prix/methode.py. Ici, DVF brut donne une ligne par local : on regroupe par acte
+(id_mutation) et on ne garde que les actes avec un seul logement, aucun autre local hors dépendances
+et une seule valeur foncière.
 
 Option : --france pour calculer toutes les communes (pas seulement le périmètre).
 """
 
-import os
 import sys
+from pathlib import Path
 
-from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
-HDFS = os.environ.get("HDFS_URL", "hdfs://namenode:9000")
-LOCAL_OUT = "file:///opt/project/data/processed"
-MIN_VENTES = 5
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # src/ : modules communs
+from commun import RAW, ecrire, lire_csv, lire_villes, session  # noqa: E402
+from prix.methode import (  # noqa: E402
+    APPARTEMENT, MAISON, VEFA, VENTE, agreger, agreger_par_ville, ecart_pct, filtre_valeurs_aberrantes,
+)
 
-VENTE = "Vente"
-VEFA = "Vente en l'état futur d'achèvement"
-LOGEMENTS = ["Maison", "Appartement"]
+LOGEMENTS = [MAISON, APPARTEMENT]
 
 
 def lire_dvf(spark):
-    # Tout est lu en texte (pas d'inférence) : les codes INSEE gardent leurs zéros de tête.
-    dvf = spark.read.option("header", True).csv(f"{HDFS}/data/raw/dvf/*/full.csv.gz")
     return (
-        dvf.select(
+        lire_csv(spark, f"{RAW}/dvf/*/full.csv.gz")
+        .select(
             "id_mutation", "date_mutation", "nature_mutation", "code_commune",
             "type_local", "id_parcelle",
             F.col("valeur_fonciere").cast("double").alias("valeur_fonciere"),
@@ -73,59 +66,20 @@ def ventes_logement(dvf):
     )
 
     return (
-        actes.where(
-            (F.col("nb_logements") == 1) & (F.col("nb_autres") == 0) & (F.col("nb_valeurs") == 1)
-        )
+        actes.where((F.col("nb_logements") == 1) & (F.col("nb_autres") == 0) & (F.col("nb_valeurs") == 1))
         .withColumn("prix_m2", F.col("valeur_fonciere") / F.col("surface"))
-        .where(F.col("surface").between(20, 500) & F.col("prix_m2").between(1000, 50000))
+        .transform(filtre_valeurs_aberrantes)
         .withColumn("annee", F.year(F.to_date("date_mutation")))
         .withColumn("neuf", F.col("nature_mutation") == VEFA)
         .select("code_insee", "annee", "type_logement", "neuf", "prix_m2")
     )
 
 
-def mediane_si_assez(cond):
-    """Médiane des prix_m2 vérifiant cond, vide sous MIN_VENTES ventes."""
-    n = F.sum(F.when(cond, 1).otherwise(0))
-    return F.when(n >= MIN_VENTES, F.median(F.when(cond, F.col("prix_m2")))), n
-
-
-def agreger(ventes, cle):
-    ancien = ~F.col("neuf")
-    appart = ancien & (F.col("type_logement") == "Appartement")
-    maison = ancien & (F.col("type_logement") == "Maison")
-    neuf = F.col("neuf")
-    m_all, n_all = mediane_si_assez(ancien)
-    m_app, n_app = mediane_si_assez(appart)
-    m_mai, n_mai = mediane_si_assez(maison)
-    m_neuf, n_neuf = mediane_si_assez(neuf)
-    return (
-        ventes.groupBy(cle, "annee")
-        .agg(
-            F.round(m_all).cast("int").alias("prix_m2_median"),
-            F.round(m_app).cast("int").alias("prix_m2_median_appartement"),
-            F.round(m_mai).cast("int").alias("prix_m2_median_maison"),
-            F.round(m_neuf).cast("int").alias("prix_m2_median_neuf"),
-            n_all.alias("ventes"),
-            n_app.alias("ventes_appartements"),
-            n_mai.alias("ventes_maisons"),
-            n_neuf.alias("ventes_neuf"),
-        )
-    )
-
-
-def ecrire(df, nom):
-    df.write.mode("overwrite").parquet(f"{HDFS}/data/processed/{nom}")
-    df.coalesce(1).write.mode("overwrite").option("header", True).csv(f"{LOCAL_OUT}/{nom}")
-    print(f"[prix] écrit : {nom} ({df.count()} lignes)")
-
-
 def main():
     france = "--france" in sys.argv
-    spark = SparkSession.builder.appName("adrai-prix-dvf").getOrCreate()
-    spark.sparkContext.setLogLevel("WARN")
+    spark = session("prix-dvf")
 
-    villes = spark.read.option("header", True).csv(f"{HDFS}/data/ref/villes.csv")
+    villes = lire_villes(spark)
     dvf = lire_dvf(spark)
     if not france:
         # Filtre précoce : on ne garde que les lignes du périmètre avant les agrégations.
@@ -138,17 +92,9 @@ def main():
         par_commune = par_commune.join(villes, "code_insee", "left")
     par_commune = par_commune.orderBy("code_insee", "annee")
     ecrire(par_commune, "prix_m2_commune_annee")
+    ecrire(agreger_par_ville(ventes, villes), "prix_m2_ville_annee")
 
-    par_ville = (
-        agreger(ventes.join(F.broadcast(villes), "code_insee"), "code_commune_ville")
-        .join(villes.select("code_commune_ville", "ville", "code_departement").distinct(), "code_commune_ville")
-        .orderBy("ville", "annee")
-    )
-    ecrire(par_ville, "prix_m2_ville_annee")
-
-    terralyse = spark.read.option("header", True).csv(
-        f"{HDFS}/data/raw/terralyse/prix-immobilier-communes-series-2014-2025.csv"
-    ).select(
+    terralyse = lire_csv(spark, f"{RAW}/terralyse/prix-immobilier-communes-series-2014-2025.csv").select(
         "code_insee",
         F.col("annee").cast("int").alias("annee"),
         F.col("prix_m2_median").cast("int").alias("prix_m2_terralyse"),
@@ -157,7 +103,7 @@ def main():
     controle = (
         par_commune.select("code_insee", "annee", "prix_m2_median", "ventes")
         .join(terralyse, ["code_insee", "annee"], "inner")
-        .withColumn("ecart_pct", F.round(100 * (F.col("prix_m2_median") / F.col("prix_m2_terralyse") - 1), 1))
+        .withColumn("ecart_pct", ecart_pct("prix_m2_median", "prix_m2_terralyse"))
         .orderBy("code_insee", "annee")
     )
     ecrire(controle, "controle_terralyse")
