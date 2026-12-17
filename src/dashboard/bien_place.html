@@ -155,7 +155,7 @@ const IND = {
   prix_m2: ["Prix médian au m²", v => nf0.format(v) + " €", "cher"],
   prix_m2_appartement: ["Prix au m², appartements", v => nf0.format(v) + " €", "cher"],
   prix_m2_maison: ["Prix au m², maisons", v => nf0.format(v) + " €", "cher"],
-  evol_prix_2019_2025_pct: ["Évolution du prix depuis 2019", v => signe(v, nf0) + " %", "en hausse"],
+  evol_prix_2022_2025_pct: ["Évolution du prix depuis 2022", v => signe(v, nf0) + " %", "en hausse"],
   ventes_pour_1000_hab: ["Ventes pour 1 000 habitants", v => nf1.format(v), "actif"],
   loyer_m2_appartement: ["Loyer d'annonce, appartement", v => nf1.format(v) + " €/m²", "cher"],
   rendement_brut_appartement_pct: ["Rendement brut, appartement", v => nf1.format(v) + " %", "rentable"],
@@ -179,7 +179,7 @@ const IND = {
 };
 const BLOCS = [
   ["Prix et rentabilité", "Ce que coûte le m², et ce qu'il rapporte en location.",
-    ["prix_m2", "prix_m2_appartement", "prix_m2_maison", "evol_prix_2019_2025_pct", "ventes_pour_1000_hab", "loyer_m2_appartement", "rendement_brut_appartement_pct", "rendement_brut_maison_pct"]],
+    ["prix_m2", "prix_m2_appartement", "prix_m2_maison", "evol_prix_2022_2025_pct", "ventes_pour_1000_hab", "loyer_m2_appartement", "rendement_brut_appartement_pct", "rendement_brut_maison_pct"]],
   ["Coût de détention", "Ce que coûte le bien une fois acheté.",
     ["taux_tfb_pct", "evol_tfb_2021_2025_pts", "taux_teom_pct", "part_fg_pct", "cout_energie_annuel_median_eur"]],
   ["Dynamique", "La commune attire-t-elle ?",
@@ -188,7 +188,7 @@ const BLOCS = [
     ["arretes_catnat", "arretes_depuis_2015", "arretes_inondation_depuis_2015", "arretes_secheresse_depuis_2015", "part_ventes_argile_moyen_fort_pct", "part_maisons_argile_moyen_fort_pct"]],
 ];
 const EXEMPLES = [["75056", "Paris"], ["69123", "Lyon"], ["13055", "Marseille"], ["31555", "Toulouse"], ["44109", "Nantes"],
-                  ["33063", "Bordeaux"], ["35238", "Rennes"], ["34172", "Montpellier"], ["59350", "Lille"], ["67482", "Strasbourg"]];
+                  ["33063", "Bordeaux"], ["35238", "Rennes"], ["34172", "Montpellier"], ["59350", "Lille"]];
 const EXEMPLES_TEST = ["75056", "31555", "35238", "34172"];
 const STATUT = { "montée rapide": "▲▲ montée rapide", "en hausse": "▲ en hausse", "en baisse": "▼ en baisse", "stable": "= stable", "historique insuffisant": "… moins de 6 h de mesures" };
 
@@ -306,7 +306,7 @@ function constats(d) {
   else if (f.arretes_secheresse_depuis_2015 >= 2) att.push(`${f.arretes_secheresse_depuis_2015} arrêtés de catastrophe naturelle pour sécheresse (sols argileux) depuis 2015.`);
   if (f.evol_pop_2016_2022_pct_an <= -0.3) att.push(`La population baisse : ${valeur(f, "evol_pop_2016_2022_pct_an")} entre 2016 et 2022.`);
   if (P("part_vacants_pct") >= 75) att.push(`Beaucoup de logements vacants : ${valeur(f, "part_vacants_pct")} (médiane : ${med("part_vacants_pct")}).`);
-  if (f.evol_prix_2019_2025_pct <= -5) att.push(`Les prix ont baissé de ${nf0.format(-f.evol_prix_2019_2025_pct)} % depuis 2019.`);
+  if (f.evol_prix_2022_2025_pct <= -5) att.push(`Les prix ont baissé de ${nf0.format(-f.evol_prix_2022_2025_pct)} % depuis 2022.`);
   const crue = stationsCommune(d)[0];
   if (crue && (crue.statut === "montée rapide" || crue.statut === "en hausse")) att.push(`En ce moment : ${crue.cours_eau || "cours d'eau"} ${STATUT[crue.statut]} à ${crue.station} (${signe(crue.variation_6h_cm)} cm en 6 h).`);
 
@@ -364,10 +364,10 @@ async function afficherCommune(code) {
     </section>
     <section class="grille2">
       ${BLOCS.map(([t, desc, ks]) => `<div class="carte bloc-ind"><h2>${t}</h2><p style="margin-bottom:6px">${desc}</p>
-        ${ks.map(k => ligneIndicateur(k, f, d.positions, nomDep)).join("")}</div>`).join("")}
+        ${ks.filter(k => f[k] != null).map(k => ligneIndicateur(k, f, d.positions, nomDep)).join("")}</div>`).join("")}
     </section>
     <section class="grille2">
-      <div class="carte"><h2>Prix médian au m², 2014-2025</h2>
+      <div class="carte"><h2>Prix médian au m², 2022-2025</h2>
         <div class="legende" id="leg-prix"></div><div class="graphe"><canvas id="g-prix"></canvas></div>
         <p class="note">Médiane des ventes de logements (DVF+), au moins 5 ventes. Département et France : médiane de toutes leurs ventes.</p></div>
       <div class="carte"><h2>Cours d'eau à proximité <span class="vivant">en direct</span></h2>
@@ -388,7 +388,7 @@ async function afficherCommune(code) {
 }
 
 function dessinerPrix(d) {
-  const annees = [...Array(12)].map((_, i) => 2014 + i);
+  const annees = [...Array(4)].map((_, i) => 2022 + i);
   const v = (l, a) => ((l || []).find(x => x.annee === a) || {}).prix_m2 ?? null;
   const series = [
     [d.fiche.nom, d.prix, css("--marque"), []],
@@ -429,7 +429,7 @@ async function afficherComparaison(codes) {
     <div class="carte" style="overflow-x:auto"><table>
       <thead><tr><th></th>${fiches.map(d => `<th><a href="/?commune=${d.fiche.code_insee}"><b>${echap(d.fiche.nom)}</b></a><small>${echap(d.nom_departement || "")}</small>
         <button class="bouton" data-retirer="${d.fiche.code_insee}" style="margin-top:6px;padding:3px 8px;font-size:12px">Retirer</button></th>`).join("")}</tr></thead>
-      <tbody>${BLOCS.map(([t, , ks]) => `<tr class="groupe"><th colspan="${fiches.length + 1}">${t}</th></tr>` + ks.map(k => `<tr><td>${IND[k][0]}</td>${fiches.map(d => {
+      <tbody>${BLOCS.map(([t, , ks]) => `<tr class="groupe"><th colspan="${fiches.length + 1}">${t}</th></tr>` + ks.filter(k => fiches.some(d => d.fiche[k] != null)).map(k => `<tr><td>${IND[k][0]}</td>${fiches.map(d => {
         const p = d.positions[k] && d.positions[k].france;
         return `<td>${valeur(d.fiche, k)}${p ? `<small>${p.pct >= 50 ? "plus" : "moins"} que ${p.pct >= 50 ? p.pct : 100 - p.pct} % des communes</small>` : ""}</td>`; }).join("")}</tr>`).join("")).join("")}
       </tbody></table></div>

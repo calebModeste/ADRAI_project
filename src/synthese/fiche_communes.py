@@ -2,7 +2,7 @@
 
 C'est la base qui alimente la fiche commune du dashboard (et, plus tard, un éventuel modèle).
 Quatre familles d'indicateurs, année de référence ANNEE_REF :
-    prix et marché      prix au m² (tous, appartements, maisons), évolution depuis 2019, ventes pour 1 000 hab.,
+    prix et marché      prix au m² (tous, appartements, maisons), évolution depuis 2022, ventes pour 1 000 hab.,
                         loyers d'annonce et rendement locatif brut (loyer annuel / prix)
     coût de détention   taux de taxe foncière et sa hausse depuis 2021, part de passoires thermiques (DPE F-G),
                         coût d'énergie médian
@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # src/ : modules c
 from commun import ecrire, lire_communes, lire_resultat, lire_villes, session  # noqa: E402
 
 ANNEE_REF = 2025
-ANNEE_BASE_PRIX = 2019
+ANNEE_BASE_PRIX = 2022   # affichage à partir de 2022 (loyers ANIL depuis 2022)
 
 
 def zones(spark):

@@ -45,7 +45,14 @@ CONTOURS_FILES="communes-100m.geojson.gz departements-100m.geojson.gz"
 # --- Données "où acheter" : coût de détention, loyers, dynamique, risques --------------------------------
 # Départements des données lourdes (DPE, argiles) : en test ceux des 4 villes, en prod toute la France.
 DEPARTEMENTS_TEST="31 34 35 75"
-DEPARTEMENTS_PROD="$(seq -w 1 19) 2A 2B $(seq 21 95) 971 972 973 974 976"
+# En prod, les départements des 8 plus grandes villes d'abord (accueil du tableau de bord), puis les autres.
+DEPARTEMENTS_PRIORITAIRES="75 13 69 31 06 44 34 67"
+DEPARTEMENTS_PROD="$DEPARTEMENTS_PRIORITAIRES $(for d in $(seq -w 1 19) 2A 2B $(seq 21 95) 971 972 973 974 976; do
+    case " $DEPARTEMENTS_PRIORITAIRES " in *" $d "*) ;; *) printf '%s ' "$d" ;; esac; done)"
+# LIMITE_MINUTES (facultatif) : au-delà de N minutes depuis le début de l'init, on ne télécharge plus de nouveau
+# département (DPE, argiles). Les départements déjà téléchargés vont dans HDFS ; relancer l'init complète le reste.
+LIMITE_MINUTES=${LIMITE_MINUTES:-}
+DEBUT_INIT=$(date +%s)
 case "$ADRAI_MODE" in
     test) DEPARTEMENTS=${DEPARTEMENTS:-$DEPARTEMENTS_TEST} ;;
     prod) DEPARTEMENTS=${DEPARTEMENTS:-$DEPARTEMENTS_PROD} ;;
@@ -89,7 +96,9 @@ download() {  # download <url> <fichier>
     fi
     mkdir -p "$(dirname "$2")"
     log "téléchargement : $1"
-    curl -fL --retry 3 --retry-delay 5 -o "$2.part" "$1"
+    # --retry-all-errors : recommence aussi après une coupure en cours de transfert (certains serveurs, comme
+    # celui de Sitadel, coupent les gros fichiers et n'acceptent pas la reprise)
+    curl -fL --retry 10 --retry-delay 5 --retry-all-errors -o "$2.part" "$1"
     mv "$2.part" "$2"
 }
 
@@ -209,6 +218,10 @@ fi
 download "$SITADEL_URL" "$DATA_DIR/sitadel/logements_autorises_commences_communes.csv"
 download "$CATNAT_URL" "$DATA_DIR/catnat/catnat.csv"
 for dep in $DEPARTEMENTS; do
+    if [ -n "$LIMITE_MINUTES" ] && [ $(( $(date +%s) - DEBUT_INIT )) -ge $((LIMITE_MINUTES * 60)) ]; then
+        log "limite de $LIMITE_MINUTES min atteinte : départements suivants non téléchargés (à partir de $dep)"
+        break
+    fi
     dpe_departement "$dep"
     rga_departement "$dep"
 done

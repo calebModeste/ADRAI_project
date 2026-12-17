@@ -35,6 +35,7 @@ services:
       NAMENODE_HTTP: http://namenode:9870
       DVF_YEARS: "2021 2022 2023 2024 2025"
       ADRAI_MODE: ${ADRAI_MODE:-test}
+      LIMITE_MINUTES: ${LIMITE_MINUTES:-}   # facultatif : limite de temps pour les téléchargements par département
     volumes:
       - ./scripts:/scripts:ro
       - ./data/ref:/ref:ro

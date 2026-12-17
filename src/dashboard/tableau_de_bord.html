@@ -148,9 +148,8 @@
       <button data-v="appartements" aria-pressed="false">Appartements</button>
       <button data-v="maisons" aria-pressed="false">Maisons</button>
     </span></span>
-    <label>Année <input type="range" id="f-annee" min="2014" max="2025" value="2025"> <b id="f-annee-val">2025</b></label>
+    <label>Année <input type="range" id="f-annee" min="2022" max="2025" value="2025"> <b id="f-annee-val">2025</b></label>
     <a class="lien-tr" id="lien-app" href="/">← Bien Placé</a>
-    <a class="lien-tr" id="lien-tr" href="#" target="_blank" rel="noopener">Dashboard météo ↗</a>
   </div>
 </header>
 
@@ -165,11 +164,11 @@
     <p class="sous fil" id="fil"></p>
     <div class="ctrl-bloc"><label>Afficher
       <select id="f-indic">
-        <optgroup label="Prix"><option value="prix">Prix médian au m²</option><option value="evol">Évolution du prix depuis 2019</option>
+        <optgroup label="Prix"><option value="prix">Prix médian au m²</option><option value="evol">Évolution du prix depuis 2022</option>
           <option value="ventes">Nombre de ventes</option><option value="rendement">Rendement locatif brut</option></optgroup>
         <optgroup label="Coût de détention"><option value="taxe">Taux de taxe foncière</option><option value="passoires">Passoires thermiques (DPE F-G)</option></optgroup>
         <optgroup label="Dynamique"><option value="pop">Évolution de la population</option><option value="construction">Construction de logements</option></optgroup>
-        <optgroup label="Risques"><option value="catnat">Arrêtés Cat Nat depuis 2015</option><option value="argiles">Ventes sur argiles (aléa moyen ou fort)</option></optgroup>
+        <optgroup label="Risques"><option value="catnat">Arrêtés Cat Nat depuis 2015</option></optgroup>
       </select></label>
       <span class="sous" id="note-indic"></span>
     </div>
@@ -191,12 +190,12 @@
       <li><b>Prix</b> : médiane des ventes de logements DVF+ (Cerema), au moins 5 ventes. Le <b>rendement brut</b> rapporte un an de loyer d'annonce (carte des loyers ANIL) au prix médian du même type de bien : c'est un ordre de grandeur, avant charges, taxe et vacance.</li>
       <li><b>Coût de détention</b> : le taux de taxe foncière voté (DGFiP) s'applique à la valeur locative cadastrale, que nous n'avons pas : il compare les communes, il ne donne pas un montant. La part de <b>passoires thermiques</b> (DPE F et G, ADEME) annonce des travaux ou une interdiction de louer (G depuis 2025, F en 2028).</li>
       <li><b>Dynamique</b> : évolution annuelle de la population (INSEE, recensements 2016 et 2022), logements vacants, et logements commencés pour 1 000 habitants (Sitadel, moyenne 2020-2024).</li>
-      <li><b>Risques</b> : arrêtés de catastrophe naturelle (GASPAR) et part des ventes situées sur un sol argileux d'aléa moyen ou fort (BRGM 2025), qui expose les maisons aux fissures. Le niveau des cours d'eau arrive en continu (Hub'Eau → Kafka → Spark Streaming) : c'est une tendance, pas la vigilance officielle de Vigicrues.</li>
+      <li><b>Risques</b> : arrêtés de catastrophe naturelle (GASPAR), par type de péril. Le niveau des cours d'eau arrive en continu (Hub'Eau → Kafka → Spark Streaming) : c'est une tendance, pas la vigilance officielle de Vigicrues.</li>
     </ol>
   </section>
 
   <section class="bloc l7">
-    <h2 id="titre-prix">Prix médian au m², 2014-2025</h2>
+    <h2 id="titre-prix">Prix médian au m², 2022-2025</h2>
     <p class="sous" id="sous-prix">Ventes de logements, médiane annuelle (DVF+). Le type de bien suit le filtre du haut.</p>
     <div class="legende" id="leg-prix"></div>
     <div class="graphe"><canvas id="g-prix"></canvas></div>
@@ -212,7 +211,7 @@
   </section>
 
   <section class="bloc l6">
-    <h2>Taux de taxe foncière, 2021-2025</h2>
+    <h2>Taux de taxe foncière, 2022-2025</h2>
     <p class="sous" id="sous-taxe">Taux global sur les propriétés bâties voté par la commune et l'intercommunalité (DGFiP).</p>
     <div class="legende" id="leg-taxe"></div>
     <div class="graphe"><canvas id="g-taxe"></canvas></div>
@@ -264,23 +263,15 @@
       <li>Taxe foncière : fiscalité locale des particuliers 2021-2025 (DGFiP)</li>
       <li>Énergie : DPE des logements existants (ADEME, API data-fair)</li>
       <li>Population : séries historiques du recensement (INSEE) ; construction : Sitadel (SDES)</li>
-      <li>Risques : arrêtés Cat Nat (GASPAR), aléa retrait-gonflement des argiles 2025 (BRGM / Géorisques)</li>
+      <li>Risques : arrêtés Cat Nat (GASPAR)</li>
       <li>Temps réel : hauteurs des cours d'eau, API Hub'Eau hydrométrie (Vigicrues / SCHAPI)</li>
       <li>Contours : API Géo (IGN Admin Express) ; fond de carte © OpenStreetMap</li>
-    </ul>
-    <b>Limites</b>
-    <ul>
-      <li>Rendement brut : loyer d'annonce et prix médian, pas un rendement réel</li>
-      <li>Taux de taxe foncière sans la base (valeur locative) : pas de montant en euros</li>
-      <li>Argiles : seules les ventes géolocalisées comptent ; pas de carte pour Paris (aléa nul)</li>
-      <li>Crues : tendance sur 6 h calculée par nos soins, sans valeur de vigilance</li>
-      <li>Médianes sur 5 ventes au moins, aucune vente individuelle affichée</li>
     </ul>
   </section>
 </main>
 
 <script>
-// villes de référence de l'accueil : les 4 villes de l'étude en test, les 8 plus grandes villes en prod (fixées au chargement)
+// villes de référence de l'accueil : les 4 villes de l'étude en test, les 7 plus grandes villes en prod (sans Strasbourg : pas de DVF) (fixées au chargement)
 let VILLES = ["Paris", "Toulouse", "Rennes", "Montpellier"];
 const COORD_VILLES = { Paris: [48.857, 2.352], Toulouse: [43.604, 1.444], Rennes: [48.111, -1.68], Montpellier: [43.611, 3.877],
   Marseille: [43.296, 5.37], Lyon: [45.764, 4.836], Nice: [43.70, 7.27], Nantes: [47.218, -1.554], Strasbourg: [48.573, 7.752] };
@@ -292,13 +283,13 @@ const DIV = ["#1b64be", "#84b9f3", null, "#f4a3a3", "#d63a3b"];               //
 const ETIQUETTES_DPE = ["a", "b", "c", "d", "e", "f", "g"];
 // couleurs réglementaires de l'étiquette énergie (arrêté du 31 mars 2021)
 const COULEURS_DPE = { a: "#009c6d", b: "#52b153", c: "#78bd76", d: "#f4e70f", e: "#f0b50f", f: "#eb8235", g: "#d7221f" };
-const GROUPES_CATNAT = [["inondation", "Inondation, coulée de boue"], ["secheresse", "Sécheresse (argiles)"],
+const GROUPES_CATNAT = [["inondation", "Inondation, coulée de boue"], ["secheresse", "Sécheresse"],
                         ["mouvement_terrain", "Mouvement de terrain"], ["autre", "Autre"]];
 const COULEURS_CATNAT = { inondation: "#257de0", secheresse: "#f47230", mouvement_terrain: "#00b894", autre: "#9c9c9c" };
 // indicateurs de la carte : annuels (tables de prix, suivent l'année) ou de synthèse (une valeur par zone)
 const INDICS = {
   prix: { titre: a => `Prix médian ${a}`, fmt: v => nf0.format(v) + " €/m²" },
-  evol: { titre: a => `Évolution 2019 → ${a}`, fmt: v => signe(v) + " %", div: [-10, -3, 3, 10] },
+  evol: { titre: a => `Évolution 2022 → ${a}`, fmt: v => signe(v) + " %", div: [-10, -3, 3, 10] },
   ventes: { titre: a => `Ventes ${a}`, fmt: v => nf0.format(v) + " ventes" },
   rendement: { titre: () => "Rendement brut 2025", fmt: v => nf1.format(v) + " %",
                champ: () => etat.bien === "maisons" ? "rendement_brut_maison_pct" : "rendement_brut_appartement_pct",
@@ -310,8 +301,6 @@ const INDICS = {
   construction: { titre: () => "Construction", fmt: v => nf1.format(v) + " ‰", champ: () => "construction_pour_1000_hab",
                   note: () => "logements commencés par an pour 1 000 habitants, 2020-2024" },
   catnat: { titre: () => "Arrêtés Cat Nat depuis 2015", fmt: v => nf0.format(v) + " arrêtés", champ: () => "arretes_depuis_2015", note: () => "toutes catégories" },
-  argiles: { titre: () => "Ventes sur argiles", fmt: v => nf0.format(v) + " %", champ: () => "part_ventes_argile_moyen_fort_pct",
-             note: () => "part des ventes géolocalisées en aléa moyen ou fort" },
 };
 const annuel = () => !INDICS[etat.indic].champ;
 
@@ -338,9 +327,9 @@ const sombre = () => matchMedia("(prefers-color-scheme: dark)").matches;
 
 // ---------- commune choisie ----------
 const sel = () => etat.selection;
-const ANNEES = [...Array(12)].map((_, i) => 2014 + i);
+const ANNEES = [...Array(4)].map((_, i) => 2022 + i);
 const val = (lignes, a, ch = champPrix()) => ((lignes || []).find(l => l.annee === a) || {})[ch] ?? null;
-const evol = (lignes, a, ch = champPrix()) => { const x = val(lignes, a, ch), b = val(lignes, 2019, ch); return x && b ? (x / b - 1) * 100 : null; };
+const evol = (lignes, a, ch = champPrix()) => { const x = val(lignes, a, ch), b = val(lignes, 2022, ch); return x && b ? (x / b - 1) * 100 : null; };
 const court = t => t && t.length > 18 ? t.slice(0, 17) + "…" : t;
 // une ville de l'étude choisie en entier garde sa couleur ; toute autre commune (ou un arrondissement) prend --commune
 const villeEntiere = () => { const z = sel().zone; return z.etude && (z.niveau === "ville" || z.code === z.code_commune_ville); };
@@ -433,12 +422,12 @@ function rendreVilles() {
   el.innerHTML = VILLES.map(v => {
     const pa = (D.prix_annuel || []).filter(r => r.ville === v);
     const p = y => (pa.find(r => r.annee === y) || {})[champPrix()];
-    const p25 = p(2025), p19 = p(2019), f = ficheVille(v);
+    const p25 = p(2025), p19 = p(2022), f = ficheVille(v);
     return `<button class="ville ${visible(v) ? "" : "attenue"}" data-ville="${v}" aria-pressed="${etat.ville === v}">
       <div class="nom"><span class="pastille" style="background:${couleur(v)}"></span>${v}</div>
       <div class="val">${p25 ? nf0.format(p25) : "—"} <small>€/m² en 2025, ${libBien()}</small></div>
       <dl>
-        <dt>Évolution depuis 2019</dt><dd>${p25 && p19 ? signe((p25 / p19 - 1) * 100, nf0) + " %" : "—"}</dd>
+        <dt>Évolution depuis 2022</dt><dd>${p25 && p19 ? signe((p25 / p19 - 1) * 100, nf0) + " %" : "—"}</dd>
         <dt>Rendement brut (${libRendement()})</dt><dd>${pct(f[champRendement()], nf1)}</dd>
         <dt>Taxe foncière 2025</dt><dd>${pct(f.taux_tfb_pct, nf1)}</dd>
         <dt>Passoires thermiques (F-G)</dt><dd>${pct(f.part_fg_pct)}</dd>
@@ -456,7 +445,7 @@ function cartesSelection() {
   const ecart = ref => pc && ref ? signe((pc / ref - 1) * 100, nf0) + " %" : "—";
   const carte = (x, pastille, lignes) => `<div class="ville"><div class="nom">${pastille}${x.nom}</div>
     <div class="val">${val(x.lignes, a) ? nf0.format(val(x.lignes, a)) : "—"} <small>€/m² en ${a}, ${libBien()}</small></div>
-    <dl><dt>Évolution depuis 2019</dt><dd>${evol(x.lignes, a) != null ? signe(evol(x.lignes, a), nf0) + " %" : "—"}</dd>
+    <dl><dt>Évolution depuis 2022</dt><dd>${evol(x.lignes, a) != null ? signe(evol(x.lignes, a), nf0) + " %" : "—"}</dd>
       <dt>Ventes ${a}</dt><dd>${val(x.lignes, a, cv) ? nf0.format(val(x.lignes, a, cv)) : "—"}</dd>${lignes}</dl></div>`;
   const trait = x => `<i class="trait" style="border-color:${x.couleur};border-top-style:${x.tirets[0] > 3 ? "dashed" : "dotted"}"></i>`;
   return carte(com, `<span class="pastille" style="background:${com.couleur}"></span>`,
@@ -493,7 +482,7 @@ function rendrePrix() {
   const annees = ANNEES;
   if (sel()) {
     const series = comparaison();
-    document.getElementById("titre-prix").textContent = `${sel().zone.nom} : prix médian au m², 2014-2025`;
+    document.getElementById("titre-prix").textContent = `${sel().zone.nom} : prix médian au m², 2022-2025`;
     document.getElementById("sous-prix").textContent = `Médiane annuelle des ventes de ${libBien()} (DVF+)${prod() ? ", comparée à son département et à la France entière" : " (mode test : pas de comparaison département / France)"}. Vide si moins de 5 ventes.`;
     dessinerComparaison("g-prix", series, annees, x => annees.map(a => val(x.lignes, a)), y => nf0.format(y) + " €/m²");
     document.getElementById("leg-prix").innerHTML = legendeComparaison(series);
@@ -501,7 +490,7 @@ function rendrePrix() {
       annees.map(a => ({ a, v: series.map(x => val(x.lignes, a)) })));
     return;
   }
-  document.getElementById("titre-prix").textContent = "Prix médian au m², 2014-2025";
+  document.getElementById("titre-prix").textContent = "Prix médian au m², 2022-2025";
   document.getElementById("sous-prix").textContent = "Ventes de logements, médiane annuelle (DVF+). Le type de bien suit le filtre du haut.";
   const pa = D.prix_annuel || [];
   dessiner("g-prix", {
@@ -571,7 +560,7 @@ function rendreLoyer() {
 
 // ---------- taxe foncière ----------
 function rendreTaxe() {
-  const annees = [2021, 2022, 2023, 2024, 2025], s = sel();
+  const annees = [2022, 2023, 2024, 2025], s = sel();
   const series = s ? [{ nom: s.zone.nom, lignes: s.taxe || [], couleur: couleurSel(), tirets: [] }]
     : VILLES.filter(visible).map(v => ({ nom: v, lignes: (D.taxe || []).filter(r => r.code_insee === codeVille(v)), couleur: couleur(v), tirets: [] }));
   const t = (x, a) => (x.lignes.find(r => r.annee === a) || {}).taux_tfb_pct ?? null;
@@ -688,7 +677,7 @@ async function rendreArr() {
   const c = (D.communes || []).filter(r => r.ville === "Paris");
   const de = a => c.filter(r => r.annee === a);
   const l = de(etat.annee).filter(r => r[champ] != null).sort((a, b) => b[champ] - a[champ]);
-  const ref = Object.fromEntries(de(2019).map(r => [r.code_insee, r[champ]]));
+  const ref = Object.fromEntries(de(2022).map(r => [r.code_insee, r[champ]]));
   document.getElementById("sous-arr").textContent = `Prix médian au m² en ${etat.annee}, ${libBien()}, du plus cher au moins cher (DVF+). Vide si moins de 5 ventes.`;
   const col = etat.ville === "toutes" || etat.ville === "Paris" ? couleur("Paris") : alpha(couleur("Paris"), .3);
   dessiner("g-arr", {
@@ -696,13 +685,13 @@ async function rendreArr() {
       borderRadius: 4, borderSkipped: "start", barPercentage: .8, categoryPercentage: .9 }] },
     options: { indexAxis: "y", maintainAspectRatio: false,
       plugins: { legend: { display: false }, tooltip: { callbacks: { label: x => { const r = l[x.dataIndex];
-        const ev = ref[r.code_insee] ? ` · ${signe((r[champ] / ref[r.code_insee] - 1) * 100)} % depuis 2019` : "";
+        const ev = ref[r.code_insee] ? ` · ${signe((r[champ] / ref[r.code_insee] - 1) * 100)} % depuis 2022` : "";
         return `${nf0.format(r[champ])} €/m² · ${nf0.format(r[champVentes()] ?? 0)} ventes${ev}`; } } } },
       scales: { x: { grid: { color: css("--grille") }, border: { display: false }, ticks: { color: css("--texte2"), callback: v => nf0.format(v) } },
                 y: { grid: { display: false }, border: { color: css("--axe") }, ticks: { color: css("--texte"), autoSkip: false } } } },
   });
   tableau("t-arr", [["Arrondissement", r => r.nom], ["€/m²", r => nf0.format(r[champ])], ["Ventes", r => nf0.format(r[champVentes()] ?? 0)],
-    ["Depuis 2019", r => ref[r.code_insee] ? signe((r[champ] / ref[r.code_insee] - 1) * 100) + " %" : "—"]], l);
+    ["Depuis 2022", r => ref[r.code_insee] ? signe((r[champ] / ref[r.code_insee] - 1) * 100) + " %" : "—"]], l);
 }
 
 // commune choisie : les communes les plus chères de son département, la commune choisie en couleur
@@ -716,7 +705,7 @@ async function rendreClassement() {
   toutes.forEach((r, i) => r.rang = i + 1);
   const l = toutes.slice(0, TOP_CLASSEMENT);
   toutes.slice(TOP_CLASSEMENT).filter(moi).forEach(r => l.push(r));
-  const ref = Object.fromEntries(d.prix.filter(r => r.annee === 2019).map(r => [r.code_insee, r[champ]]));
+  const ref = Object.fromEntries(d.prix.filter(r => r.annee === 2022).map(r => [r.code_insee, r[champ]]));
   const nomDep = z.nom_departement || z.code_departement;
   document.getElementById("titre-arr").textContent = `Communes les plus chères : ${nomDep}`;
   const dedans = toutes.some(moi);
@@ -728,13 +717,13 @@ async function rendreClassement() {
       backgroundColor: l.map(r => moi(r) ? couleurSel() : css("--axe")), borderRadius: 4, borderSkipped: "start", barPercentage: .8, categoryPercentage: .9 }] },
     options: { indexAxis: "y", maintainAspectRatio: false,
       plugins: { legend: { display: false }, tooltip: { callbacks: { title: x => l[x[0].dataIndex].nom, label: x => { const r = l[x.dataIndex];
-        const ev = ref[r.code_insee] ? ` · ${signe((r[champ] / ref[r.code_insee] - 1) * 100)} % depuis 2019` : "";
+        const ev = ref[r.code_insee] ? ` · ${signe((r[champ] / ref[r.code_insee] - 1) * 100)} % depuis 2022` : "";
         return `${nf0.format(r[champ])} €/m² · ${nf0.format(r[champVentes()] ?? 0)} ventes${ev}`; } } } },
       scales: { x: { grid: { color: css("--grille") }, border: { display: false }, ticks: { color: css("--texte2"), callback: v => nf0.format(v) } },
                 y: { grid: { display: false }, border: { color: css("--axe") }, ticks: { color: css("--texte"), autoSkip: false } } } },
   });
   tableau("t-arr", [["Rang", r => r.rang], ["Commune", r => r.nom], ["€/m²", r => nf0.format(r[champ])], ["Ventes", r => nf0.format(r[champVentes()] ?? 0)],
-    ["Depuis 2019", r => ref[r.code_insee] ? signe((r[champ] / ref[r.code_insee] - 1) * 100) + " %" : "—"]], toutes);
+    ["Depuis 2022", r => ref[r.code_insee] ? signe((r[champ] / ref[r.code_insee] - 1) * 100) + " %" : "—"]], toutes);
 }
 
 // ---------- carte : France (départements) -> département (communes) ----------
@@ -760,7 +749,7 @@ function valeurs(prix, synthese, cle) {
   const parZone = {};
   prix.forEach(l => { (parZone[l[cle]] = parZone[l[cle]] || {})[l.annee] = l; });
   Object.entries(parZone).forEach(([z, a]) => {
-    const r = a[etat.annee] || {}, b = (a[2019] || {})[champPrix()];
+    const r = a[etat.annee] || {}, b = (a[2022] || {})[champPrix()];
     out[z] = { ligne: r, base: b,
       v: etat.indic === "prix" ? r[champPrix()] ?? null : etat.indic === "ventes" ? r[champVentes()] ?? null
          : (b && r[champPrix()] ? (r[champPrix()] / b - 1) * 100 : null) };
@@ -788,7 +777,7 @@ function infobulle(nom, z) {
     + `<br><span style="color:${css("--texte2")}">${INDICS[etat.indic].note()}</span>`;
   const ev = z && z.base && r[champPrix()] ? signe((r[champPrix()] / z.base - 1) * 100) + " %" : "—";
   return `<b>${nom}</b><br>Prix médian ${etat.annee} (${libBien()}) : ${r[champPrix()] ? nf0.format(r[champPrix()]) + " €/m²" : "—"}`
-    + `<br>Évolution depuis 2019 : ${ev}<br>Ventes ${etat.annee} : ${r[champVentes()] ? nf0.format(r[champVentes()]) : "—"}`;
+    + `<br>Évolution depuis 2022 : ${ev}<br>Ventes ${etat.annee} : ${r[champVentes()] ? nf0.format(r[champVentes()]) : "—"}`;
 }
 function majLegende(e, note, gris) {
   const lims = e.etiquettes ? e.etiquettes
@@ -960,7 +949,7 @@ function majEntete() {
 const LIGNES_FICHE = [
   ["Prix", [
     ["Prix médian au m², 2025", "prix_m2", v => nf0.format(v) + " €"],
-    ["Évolution du prix 2019-2025", "evol_prix_2019_2025_pct", v => signe(v, nf0) + " %"],
+    ["Évolution du prix 2022-2025", "evol_prix_2022_2025_pct", v => signe(v, nf0) + " %"],
     ["Ventes pour 1 000 habitants", "ventes_pour_1000_hab", v => nf1.format(v)],
     ["Loyer d'annonce appartement", "loyer_m2_appartement", v => nf1.format(v) + " €/m²"],
     ["Rendement brut appartement", "rendement_brut_appartement_pct", v => nf1.format(v) + " %"],
@@ -981,9 +970,7 @@ const LIGNES_FICHE = [
     ["Arrêtés Cat Nat depuis 1982", "arretes_catnat", v => nf0.format(v)],
     ["… dont depuis 2015", "arretes_depuis_2015", v => nf0.format(v)],
     ["Inondations depuis 2015", "arretes_inondation_depuis_2015", v => nf0.format(v)],
-    ["Sécheresses depuis 2015", "arretes_secheresse_depuis_2015", v => nf0.format(v)],
-    ["Ventes sur argiles (aléa moyen/fort)", "part_ventes_argile_moyen_fort_pct", v => nf0.format(v) + " %"],
-    ["Maisons vendues sur argiles", "part_maisons_argile_moyen_fort_pct", v => nf0.format(v) + " %"]]],
+    ["Sécheresses depuis 2015", "arretes_secheresse_depuis_2015", v => nf0.format(v)]]],
 ];
 function rendreFiche() {
   const el = document.getElementById("fiche-contenu");
@@ -998,7 +985,7 @@ function rendreFiche() {
   el.innerHTML = `<h3>${z.nom} <span class="sous-titre">${z.niveau === "ville" ? "ville entière · " : ""}${z.nom_departement || ""} (${z.code_departement})</span></h3>
     <div class="chiffre-cle">
       <div><b>${r[ch] ? nf0.format(r[ch]) + " €" : "—"}</b>prix médian au m² ${a}, ${libBien()}</div>
-      <div><b>${evol(s.prix, a) != null ? signe(evol(s.prix, a), nf0) + " %" : "—"}</b>depuis 2019</div>
+      <div><b>${evol(s.prix, a) != null ? signe(evol(s.prix, a), nf0) + " %" : "—"}</b>depuis 2022</div>
       <div><b>${rang ? `${rang.rang}<sup>${rang.rang === 1 ? "re" : "e"}</sup>/${rang.sur}` : r[champVentes()] ? nf0.format(r[champVentes()]) : "—"}</b>${rang ? "rang dans le département" : `ventes en ${a}`}</div>
     </div>
     <table class="fiche"><thead><tr><th></th>${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr></thead><tbody>`
@@ -1027,11 +1014,10 @@ function segment(id, cle, apres) {
 }
 segment("f-bien", "bien");
 document.getElementById("f-indic").onchange = e => { etat.indic = e.target.value; const r = document.getElementById("f-annee");
-  r.min = etat.indic === "evol" ? 2020 : 2014; if (etat.annee < +r.min) { etat.annee = +r.min; r.value = r.min; }
+  r.min = etat.indic === "evol" ? 2023 : 2022; if (etat.annee < +r.min) { etat.annee = +r.min; r.value = r.min; }
   document.getElementById("f-annee-val").textContent = etat.annee; rendreCarte(); };
 document.getElementById("f-annee").oninput = e => { etat.annee = +e.target.value; document.getElementById("f-annee-val").textContent = etat.annee;
   rendreCarte(); rendreArr(); rendreFiche(); if (sel()) rendreVilles(); };
-document.getElementById("lien-tr").href = `${location.protocol}//${location.hostname}:8050`;
 
 function tout() {
   Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -1062,7 +1048,7 @@ Promise.all([fetch("/api/donnees").then(r => r.json()), chargerCrues()]).then(([
   const ventes = k.ventes_total;
   f.innerHTML = `<div><b>${k.ecart_terralyse_pct != null ? nf2.format(k.ecart_terralyse_pct) + " %" : "—"}</b>écart moyen avec Terralyse</div>
     <div><b>${k.ecart_dvf_etalab_pct != null ? nf2.format(k.ecart_dvf_etalab_pct) + " %" : "—"}</b>écart DVF+ / DVF Etalab</div>
-    <div><b>${ventes != null ? nf0.format(ventes) : "—"}</b>ventes analysées, 2014-2025</div>`;
+    <div><b>${ventes != null ? nf0.format(ventes) : "—"}</b>ventes analysées, 2022-2025</div>`;
   // /?commune=44109 ou /?ville=Toulouse
   const params = new URLSearchParams(location.search);
   if (params.get("commune")) selectionner(params.get("commune"));

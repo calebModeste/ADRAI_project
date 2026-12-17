@@ -103,14 +103,13 @@ docker compose logs -f init      # attendre "[init] terminé" (DVF+, DPE, Sitade
 ```
 
 Prérequis : Docker Desktop (≈ 8 Go de RAM alloués, ≈ 10 Go de disque). Python et Java tournent dans les conteneurs.
-Les ports 8888, 9000, 9870, 8080, 8050, 8051 et 4040 doivent être libres.
+Les ports 8888, 9000, 9870, 8080, 8051 et 4040 doivent être libres.
 
 | Interface | Adresse |
 | --------- | ------- |
 | JupyterLab | <http://localhost:8888> |
 | Spark | <http://localhost:8080> |
 | HDFS | <http://localhost:9870> |
-| Dashboard météo (temps réel) | <http://localhost:8050> |
 | Application Bien Placé (recherche, fiche commune, comparateur) | <http://localhost:8051> |
 | Tableau de bord détaillé (carte, graphiques, contrôles) | <http://localhost:8051/tableau-de-bord> |
 
@@ -148,7 +147,7 @@ sh scripts/run_jobs.sh dashboard   # (re)lance seulement Bien Placé et le table
 | Résultats | HDFS `/data/processed/`, local `data/processed/` | HDFS `/data/processed/france/`, local `data/processed/france/` |
 | Carte du dashboard | les 4 villes, puis leurs communes | départements, puis communes de chaque département |
 | Bien Placé (recherche, fiche, comparateur) | communes des 4 départements ; positions calculées sur ce périmètre | toutes les communes ; positions parmi toutes les communes de France |
-| Accueil du tableau de bord | cartes et graphiques des 4 villes | les 8 villes les plus peuplées (Paris, Marseille, Lyon, Toulouse, Nice, Nantes, Montpellier, Strasbourg) ; les autres communes s'ouvrent par la recherche ou la carte |
+| Accueil du tableau de bord | cartes et graphiques des 4 villes | les 7 villes les plus peuplées (Paris, Marseille, Lyon, Toulouse, Nice, Nantes, Montpellier ; Strasbourg exclue, l'Alsace-Moselle n'étant pas dans DVF) ; les autres communes s'ouvrent par la recherche ou la carte |
 | Tableau des crues | stations des 4 départements | les 20 plus fortes hausses de France |
 
 Pour changer de mode : modifier `ADRAI_MODE` dans `.env`, puis `docker compose up -d` (l'init télécharge ce qui manque) et `sh scripts/run_jobs.sh`.
@@ -162,7 +161,6 @@ docker compose up -d             # redémarre ; l'init reprend le téléchargeme
 sh scripts/run_jobs.sh temps_reel dashboard   # relance le flux crues et l'application (non relancés automatiquement)
 ```
 
-Les processus temps réel de la partie météo se relancent comme indiqué dans [work/README.md](work/README.md).
 `docker compose down -v` supprime aussi les volumes : tout serait à retélécharger.
 
 ## Groupe
