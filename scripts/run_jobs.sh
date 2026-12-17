@@ -96,7 +96,7 @@ job() {
         dashboard)                                           # serveur web, lit les résultats dans HDFS
             docker compose exec -T jupyter pkill -f "$SRC/dashboard/app.py" || true
             docker compose exec -d -e ADRAI_MODE="$ADRAI_MODE" jupyter python "$SRC/dashboard/app.py"
-            echo "=== Bien Placé : http://localhost:8051 · tableau de bord : http://localhost:8051/tableau-de-bord · météo : http://localhost:8050" ;;
+            echo "=== Bien Placé : http://localhost:8051 · tableau de bord : http://localhost:8051/tableau-de-bord" ;;
         *) echo "Job inconnu : $1 ($JOBS | temps_reel | assurance | croisement | graphes)" >&2; exit 2 ;;
     esac
 }

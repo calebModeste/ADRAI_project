@@ -10,7 +10,7 @@ n'est servie : seulement des agrégats par commune, département, ville, mois ou
 Mode (ADRAI_MODE, fichier .env) :
     test : résultats de /data/processed (4 villes de l'étude, data/ref/villes.csv) ;
     prod : résultats de /data/processed/france (toutes les communes).
-Vue d'accueil du tableau de bord : les 4 villes de data/ref/villes.csv en test, les 8 plus grandes villes en prod.
+Vue d'accueil du tableau de bord : les 4 villes de data/ref/villes.csv en test, les 7 plus grandes villes en prod (Strasbourg exclue : pas de DVF).
 
 Routes :
     /api/app/fiche/<code>            fiche Bien Placé : indicateurs, position parmi les communes, prix, crues
@@ -82,8 +82,17 @@ def propre(v):
     return v
 
 
+# Affichage : rien avant 2022 (séries annuelles "annee" et mensuelles "annee_mois")
+AFFICHAGE_DEPUIS = 2022
+
+
+def affiche(l):
+    a, m = l.get("annee"), l.get("annee_mois")
+    return not (isinstance(a, int) and a < AFFICHAGE_DEPUIS) and not (isinstance(m, str) and m[:4] < str(AFFICHAGE_DEPUIS))
+
+
 def lignes(table):
-    return [{k: propre(v) for k, v in l.items()} for l in table.to_pylist()]
+    return [{k: propre(v) for k, v in l.items()} for l in table.to_pylist() if affiche(l)]
 
 
 def lire_table(nom, cache_s=CACHE_S):
@@ -105,7 +114,8 @@ def filtrer(table, col, valeurs):
 
 # Villes de référence de la vue d'accueil du tableau de bord. Test : celles de data/ref/villes.csv.
 # Prod : les 8 communes les plus peuplées (recensement 2022) ; 8 = nombre de couleurs distinctes d'un graphique.
-GRANDES_VILLES = ["75056", "13055", "69123", "31555", "06088", "44109", "34172", "67482"]
+# Strasbourg (67482) retirée : l'Alsace-Moselle n'est pas dans DVF, pas de prix à montrer
+GRANDES_VILLES = ["75056", "13055", "69123", "31555", "06088", "44109", "34172"]
 
 
 def villes_etude():
@@ -199,7 +209,7 @@ def donnees_etude():
             controle[cle] = None
     try:
         dep = lire_table("dvfplus/prix_m2_departement_annee")
-        controle["ventes_total"] = sum(v or 0 for v, a in zip(dep["ventes"].to_pylist(), dep["annee"].to_pylist()) if a <= 2025)
+        controle["ventes_total"] = sum(v or 0 for v, a in zip(dep["ventes"].to_pylist(), dep["annee"].to_pylist()) if AFFICHAGE_DEPUIS <= a <= 2025)
     except Exception:
         controle["ventes_total"] = None
     out["controle"] = controle
@@ -333,7 +343,7 @@ def commune(code):
 
 # Indicateurs de la fiche Bien Placé : position de la commune parmi toutes les communes (France, département)
 INDICATEURS_APP = [
-    "prix_m2", "prix_m2_appartement", "prix_m2_maison", "evol_prix_2019_2025_pct", "ventes_pour_1000_hab",
+    "prix_m2", "prix_m2_appartement", "prix_m2_maison", "evol_prix_2022_2025_pct", "ventes_pour_1000_hab",
     "loyer_m2_appartement", "rendement_brut_appartement_pct", "rendement_brut_maison_pct",
     "taux_tfb_pct", "evol_tfb_2021_2025_pts", "taux_teom_pct", "part_fg_pct", "cout_energie_annuel_median_eur",
     "population_2022", "evol_pop_2016_2022_pct_an", "part_vacants_pct", "part_residences_secondaires_pct",

@@ -119,10 +119,15 @@ def main():
 
     # Synthèse : chaque commune du périmètre a ses indicateurs principaux, dans des bornes plausibles
     syn = tables["synthese/communes"].join(lire_villes_etude(spark).select("code_insee"), "code_insee")
+    # DPE : seulement les départements téléchargés (en prod, init peut s'arrêter avant la fin : LIMITE_MINUTES)
+    deps_dpe = [r.code_departement for r in tables["dpe/dpe_departement"].select("code_departement").collect()]
     for col in ("prix_m2", "taux_tfb_pct", "part_fg_pct", "population_2022", "loyer_m2_appartement", "arretes_catnat"):
-        vides = sorted(r.code_insee for r in syn.where(F.col(col).isNull()).select("code_insee").collect())
+        lignes = syn.where(F.col("code_departement").isin(deps_dpe)) if col == "part_fg_pct" else syn
+        vides = sorted(r.code_insee for r in lignes.where(F.col(col).isNull()).select("code_insee").collect())
         regle(f"synthèse : {col} renseigné pour les communes de l'étude", not vides, f"vides : {vides}" if vides else "")
-    bornes = {"rendement_brut_appartement_pct": (1, 15), "taux_tfb_pct": (0, 100), "part_fg_pct": (0, 100),
+    # Taux global de taxe foncière (commune + intercommunalité + taxes spéciales) : il dépasse 100 % dans quelques
+    # communes de l'Aude (ex. Saint-Nazaire-d'Aude 101,13 % en 2025, données DGFiP) : borne à 150 %.
+    bornes = {"rendement_brut_appartement_pct": (1, 15), "taux_tfb_pct": (0, 150), "part_fg_pct": (0, 100),
               "part_ventes_argile_moyen_fort_pct": (0, 100)}
     for col, (mini, maxi) in bornes.items():
         n = tables["synthese/communes"].where(~F.col(col).between(mini, maxi)).count()
