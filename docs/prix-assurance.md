@@ -1,4 +1,9 @@
-# Partie prix immobiliers et primes d'assurance
+# Prix immobiliers : méthode et contrôles
+
+> Ce document décrit le calcul des prix (DVF, DVF+, Statistiques DVF), base de l'application Bien Placé.
+> La prime d'assurance estimée et le croisement météo ont été abandonnés (pas de prime publiée par commune,
+> pas de lien solide météo-prix) ; leurs jobs restent dans `src/assurance`, `src/croisement`, `src/graphes`,
+> hors de la chaîne par défaut. Vue d'ensemble actuelle : [ou-acheter.md](ou-acheter.md).
 
 Prix au m² et prime d'assurance habitation **estimée**, par ville et par année (2014 - 1er semestre 2026), et par mois (juillet 2021 - juin 2026), pour les 4 villes de la partie météo : Paris, Toulouse, Rennes, Montpellier. Le périmètre se règle dans data/ref/villes.csv.
 
@@ -98,7 +103,7 @@ tables non vides, clés uniques, prix pour chaque ville de 2014 à 2025, médian
 
 Une vente = un acte DVF ; on garde les actes portant sur un seul logement (maison ou appartement, dépendances admises), surface 20-500 m², prix 1 000-50 000 €/m². Le neuf (VEFA) est compté à part. Médiane exacte, laissée vide sous 5 ventes. Même méthode que Terralyse, ce qui permet de contrôler nos chiffres. Code : `src/prix/methode.py`.
 
-## Prime d'assurance : une estimation
+## Prime d'assurance : une estimation (abandonnée)
 
 Il n'existe pas de série ouverte de prime par ville. La prime est **estimée** :
 `prime_estimee(ville, année) = prime_moyenne_ville(2025) × indice_national(année) / indice_national(2025)`.

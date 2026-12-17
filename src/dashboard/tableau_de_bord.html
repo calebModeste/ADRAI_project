@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tableau de bord · Bien Placé</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --carte: #ffffff; --texte: #191919; --texte2: #666666;
+    --grille: #e7e7e7; --axe: #c2c2c2; --bord: rgba(11,11,11,0.10); --neutre: #efefef;
+    --paris: #257de0; --toulouse: #f47230; --rennes: #00b894; --montpellier: #f2a600;
+    --hausse: #006c10; --commune: #1757ac;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --carte: #191919; --texte: #efefef; --texte2: #9c9c9c;
+      --grille: #303030; --axe: #474747; --bord: rgba(255,255,255,0.10); --neutre: #383838;
+      --paris: #338ced; --toulouse: #e76624; --rennes: #00a888; --montpellier: #d28e05;
+      --hausse: #53c556; --commune: #84b9f3;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--page); color: var(--texte); }
+  a { color: inherit; }
+  header { padding: 14px 28px; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between;
+           border-bottom: 1px solid var(--bord); background: var(--carte); position: sticky; top: 0; z-index: 1000; }
+  h1 { font-size: 19px; margin: 0; }
+  header p { margin: 2px 0 0; color: var(--texte2); font-size: 13px; }
+  .filtres { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; font-size: 14px; color: var(--texte2); }
+  .filtres label { display: flex; gap: 8px; align-items: center; }
+  select, .seg button { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--axe);
+                        background: var(--carte); color: var(--texte); cursor: pointer; }
+  .seg { display: inline-flex; }
+  .seg button { border-radius: 0; margin-left: -1px; }
+  .seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+  .seg button:last-child { border-radius: 0 6px 6px 0; }
+  .seg button[aria-pressed="true"] { background: var(--texte); color: var(--carte); border-color: var(--texte); }
+  input[type=range] { width: 150px; accent-color: var(--texte); }
+  .lien-tr { font-size: 14px; text-decoration: none; border: 1px solid var(--axe); padding: 6px 10px; border-radius: 6px; }
+  main { padding: 20px 28px 40px; display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); }
+  .bloc { background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; padding: 16px 18px; min-width: 0; }
+  .bloc h2 { font-size: 15px; margin: 0 0 2px; }
+  .bloc .sous { font-size: 12.5px; color: var(--texte2); margin: 0 0 10px; line-height: 1.4; }
+  .l12 { grid-column: span 12; } .l7 { grid-column: span 7; } .l6 { grid-column: span 6; } .l5 { grid-column: span 5; }
+  @media (max-width: 1100px) { .l7, .l6, .l5 { grid-column: span 12; } }
+  .cartes-villes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+  .ville { background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; padding: 12px 14px; cursor: pointer;
+           transition: opacity .15s; text-align: left; font: inherit; color: inherit; }
+  .ville.attenue { opacity: .45; }
+  .ville .nom { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .pastille { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+  .ville .val { font-size: 26px; font-weight: 600; margin: 6px 0 0; font-variant-numeric: tabular-nums; }
+  .ville .val small { font-size: 13px; font-weight: 400; color: var(--texte2); }
+  .ville dl { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; margin: 8px 0 0; font-size: 12.5px; }
+  .ville dt { color: var(--texte2); } .ville dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .etiq { font-size: 11px; border: 1px solid var(--axe); border-radius: 4px; padding: 0 4px; color: var(--texte2); margin-left: 4px; }
+  .graphe { position: relative; height: 300px; }
+  .graphe.haut { height: 440px; }
+  .multiples { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px 20px; }
+  .multiples.un { grid-template-columns: 1fr; }
+  .multiples h3 { font-size: 13px; margin: 0 0 4px; display: flex; align-items: center; gap: 6px; }
+  .multiples .graphe { height: 220px; }
+  .multiples.un .graphe { height: 320px; }
+  @media (max-width: 900px) { .multiples { grid-template-columns: 1fr; } }
+  .legende { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--texte2); margin: 0 0 8px; }
+  .legende span { display: inline-flex; align-items: center; gap: 6px; }
+  .trait { width: 18px; height: 0; border-top: 2px solid; display: inline-block; }
+  .trait.pointille { border-top-style: dashed; }
+  #carte { height: 470px; border-radius: 8px; }
+  .leaflet-container { background: var(--neutre); font: inherit; }
+  .leaflet-tile-pane { filter: grayscale(1) contrast(.85) brightness(1.04); }
+  @media (prefers-color-scheme: dark) { .leaflet-tile-pane { filter: grayscale(1) invert(1) contrast(.8) brightness(.75); } }
+  .etiq-ville { background: var(--carte); color: var(--texte); border: 1px solid var(--bord); box-shadow: none; font-size: 12px; padding: 2px 6px; }
+  .etiq-ville::before { display: none; }
+  .leg-carte { background: var(--carte); color: var(--texte); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--bord);
+               font-size: 12px; line-height: 1.5; }
+  .leg-carte i { width: 14px; height: 12px; display: inline-block; margin-right: 6px; vertical-align: -1px; border-radius: 2px; }
+  .leaflet-tooltip, .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--carte); color: var(--texte); }
+  .ctrl-bloc { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 0 0 10px; font-size: 13px; color: var(--texte2); }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 5px 8px; text-align: right; border-bottom: 1px solid var(--grille); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--texte2); font-weight: 500; }
+  .chaleur td { border: 2px solid var(--carte); border-radius: 4px; text-align: center; }
+  .chaleur td:first-child { text-align: left; }
+  details { margin-top: 10px; font-size: 13px; }
+  details summary { cursor: pointer; color: var(--texte2); }
+  details .tableau { max-height: 320px; overflow: auto; margin-top: 6px; }
+  .lecture ol { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.5; }
+  .lecture li { margin-bottom: 8px; }
+  .lecture li b { font-weight: 600; }
+  .sources { font-size: 13px; line-height: 1.55; }
+  .sources ul { margin: 4px 0 10px; padding-left: 18px; }
+  .chiffre-cle { display: flex; gap: 24px; flex-wrap: wrap; margin: 4px 0 12px; }
+  .chiffre-cle div { font-size: 12.5px; color: var(--texte2); }
+  .chiffre-cle b { display: block; font-size: 22px; color: var(--texte); font-variant-numeric: tabular-nums; }
+  .alerte { grid-column: span 12; border: 1px solid var(--axe); border-radius: 10px; padding: 10px 14px; font-size: 13px; background: var(--carte); }
+  .vide { color: var(--texte2); font-size: 13px; padding: 30px 0; text-align: center; }
+  .fil { color: var(--texte); font-weight: 500; }
+  .lecture ol { columns: 2 380px; column-gap: 32px; }
+  .lecture li { break-inside: avoid; }
+  .btn-retour { font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--axe); background: var(--carte); color: var(--texte); cursor: pointer; }
+  .recherche { position: relative; width: 250px; }
+  #suggestions { min-width: 320px; }
+  div.ville { cursor: default; }
+  .ville .sous-val { font-size: 12px; color: var(--texte2); margin-top: 2px; }
+  #perimetre a { color: var(--texte); }
+  .recherche input { width: 100%; font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--axe); background: var(--carte); color: var(--texte); }
+  #suggestions { position: absolute; z-index: 1100; left: 0; right: 0; margin: 4px 0 0; padding: 4px; list-style: none; background: var(--carte);
+                 border: 1px solid var(--bord); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.12); max-height: 300px; overflow: auto; }
+  #suggestions button { width: 100%; text-align: left; font: inherit; font-size: 14px; padding: 6px 8px; border: 0; background: none; color: var(--texte); cursor: pointer; border-radius: 4px; }
+  #suggestions button:hover, #suggestions button:focus { background: var(--neutre); }
+  #suggestions button span, .sous-titre { color: var(--texte2); font-size: 12.5px; font-weight: 400; }
+  #suggestions .vide { padding: 8px; text-align: left; }
+  #fiche h3 { font-size: 18px; margin: 4px 0 8px; }
+  .fiche-dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 13px; margin: 0 0 12px; }
+  .fiche-dl dt { color: var(--texte2); } .fiche-dl dd { margin: 0; }
+  .graphe.petit { height: 200px; }
+  table.fiche td:first-child { color: var(--texte2); }
+  table.fiche tr.bloc-fiche th { text-align: left; color: var(--texte); font-weight: 600; padding-top: 12px; border-bottom: 1px solid var(--axe); }
+  code { font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1><a href="/" style="text-decoration:none" title="Retour à l'application Bien Placé">Bien Placé</a> · tableau de bord détaillé</h1>
+    <p><span id="perimetre">Paris, Toulouse, Rennes, Montpellier</span> · <span id="meta">chargement des résultats depuis HDFS…</span></p>
+  </div>
+  <div class="filtres">
+    <div class="recherche">
+      <input type="search" id="q" placeholder="Choisir une commune (ex. Nantes)" autocomplete="off" aria-label="Rechercher une commune">
+      <ul id="suggestions" hidden></ul>
+    </div>
+    <label>Ville
+      <select id="f-ville">
+        <option value="toutes">Les 4 villes</option>
+        <option value="autre" hidden></option>
+      </select>
+    </label>
+    <span>Bien <span class="seg" id="f-bien">
+      <button data-v="tous" aria-pressed="true">Tous</button>
+      <button data-v="appartements" aria-pressed="false">Appartements</button>
+      <button data-v="maisons" aria-pressed="false">Maisons</button>
+    </span></span>
+    <label>Année <input type="range" id="f-annee" min="2014" max="2025" value="2025"> <b id="f-annee-val">2025</b></label>
+    <a class="lien-tr" id="lien-app" href="/">← Bien Placé</a>
+    <a class="lien-tr" id="lien-tr" href="#" target="_blank" rel="noopener">Dashboard météo ↗</a>
+  </div>
+</header>
+
+<main>
+  <div class="alerte" id="alerte" hidden></div>
+
+  <section class="l12 cartes-villes" id="villes" aria-label="Chiffres clés par ville"></section>
+
+  <section class="bloc l7">
+    <h2>Carte</h2>
+    <p class="sous">Par département puis par commune (arrondissements à Paris, Lyon, Marseille). Survoler une zone pour le détail, cliquer pour descendre d'un niveau ou ouvrir la fiche.</p>
+    <p class="sous fil" id="fil"></p>
+    <div class="ctrl-bloc"><label>Afficher
+      <select id="f-indic">
+        <optgroup label="Prix"><option value="prix">Prix médian au m²</option><option value="evol">Évolution du prix depuis 2019</option>
+          <option value="ventes">Nombre de ventes</option><option value="rendement">Rendement locatif brut</option></optgroup>
+        <optgroup label="Coût de détention"><option value="taxe">Taux de taxe foncière</option><option value="passoires">Passoires thermiques (DPE F-G)</option></optgroup>
+        <optgroup label="Dynamique"><option value="pop">Évolution de la population</option><option value="construction">Construction de logements</option></optgroup>
+        <optgroup label="Risques"><option value="catnat">Arrêtés Cat Nat depuis 2015</option><option value="argiles">Ventes sur argiles (aléa moyen ou fort)</option></optgroup>
+      </select></label>
+      <span class="sous" id="note-indic"></span>
+    </div>
+        <div id="carte" role="img" aria-label="Carte de l'indicateur choisi par département ou par commune"></div>
+    <details><summary>Voir les données de la carte</summary><div class="tableau" id="t-carte"></div></details>
+  </section>
+
+  <section class="bloc l5" id="fiche">
+    <h2>Fiche commune</h2>
+    <p class="sous">Quatre blocs pour décider où acheter : le prix, ce que coûte le bien une fois acheté, la dynamique de la commune et ses risques. Comparé à la médiane des communes du département et de France.</p>
+    <div id="fiche-contenu"></div>
+  </section>
+
+
+  <section class="bloc l12 lecture">
+    <h2>Comment lire ce tableau de bord</h2>
+    <p class="sous">Méthode, sources et limites : docs/ou-acheter.md</p>
+    <ol>
+      <li><b>Prix</b> : médiane des ventes de logements DVF+ (Cerema), au moins 5 ventes. Le <b>rendement brut</b> rapporte un an de loyer d'annonce (carte des loyers ANIL) au prix médian du même type de bien : c'est un ordre de grandeur, avant charges, taxe et vacance.</li>
+      <li><b>Coût de détention</b> : le taux de taxe foncière voté (DGFiP) s'applique à la valeur locative cadastrale, que nous n'avons pas : il compare les communes, il ne donne pas un montant. La part de <b>passoires thermiques</b> (DPE F et G, ADEME) annonce des travaux ou une interdiction de louer (G depuis 2025, F en 2028).</li>
+      <li><b>Dynamique</b> : évolution annuelle de la population (INSEE, recensements 2016 et 2022), logements vacants, et logements commencés pour 1 000 habitants (Sitadel, moyenne 2020-2024).</li>
+      <li><b>Risques</b> : arrêtés de catastrophe naturelle (GASPAR) et part des ventes situées sur un sol argileux d'aléa moyen ou fort (BRGM 2025), qui expose les maisons aux fissures. Le niveau des cours d'eau arrive en continu (Hub'Eau → Kafka → Spark Streaming) : c'est une tendance, pas la vigilance officielle de Vigicrues.</li>
+    </ol>
+  </section>
+
+  <section class="bloc l7">
+    <h2 id="titre-prix">Prix médian au m², 2014-2025</h2>
+    <p class="sous" id="sous-prix">Ventes de logements, médiane annuelle (DVF+). Le type de bien suit le filtre du haut.</p>
+    <div class="legende" id="leg-prix"></div>
+    <div class="graphe"><canvas id="g-prix"></canvas></div>
+    <details><summary>Voir les données</summary><div class="tableau" id="t-prix"></div></details>
+  </section>
+
+  <section class="bloc l5">
+    <h2>Loyer et rendement locatif brut</h2>
+    <p class="sous" id="sous-loyer"></p>
+    <div class="legende" id="leg-loyer"></div>
+    <div class="graphe"><canvas id="g-loyer"></canvas></div>
+    <details><summary>Voir les données</summary><div class="tableau" id="t-loyer"></div></details>
+  </section>
+
+  <section class="bloc l6">
+    <h2>Taux de taxe foncière, 2021-2025</h2>
+    <p class="sous" id="sous-taxe">Taux global sur les propriétés bâties voté par la commune et l'intercommunalité (DGFiP).</p>
+    <div class="legende" id="leg-taxe"></div>
+    <div class="graphe"><canvas id="g-taxe"></canvas></div>
+    <details><summary>Voir les données</summary><div class="tableau" id="t-taxe"></div></details>
+  </section>
+
+  <section class="bloc l6">
+    <h2>Étiquettes énergie des logements (DPE)</h2>
+    <p class="sous" id="sous-dpe">Répartition des DPE de logements établis depuis juillet 2021 (ADEME). F et G : passoires thermiques.</p>
+    <div class="legende" id="leg-dpe"></div>
+    <div class="graphe"><canvas id="g-dpe"></canvas></div>
+    <details><summary>Voir les données</summary><div class="tableau" id="t-dpe"></div></details>
+  </section>
+
+  <section class="bloc l12">
+    <h2>Prix mensuel</h2>
+    <p class="sous" id="sous-mensuel"></p>
+    <div class="multiples" id="mensuel"></div>
+  </section>
+
+  <section class="bloc l6">
+    <h2>Arrêtés de catastrophe naturelle</h2>
+    <p class="sous" id="sous-catnat"></p>
+    <div class="legende" id="leg-catnat"></div>
+    <div class="graphe"><canvas id="g-catnat"></canvas></div>
+    <details><summary>Voir les données</summary><div class="tableau" id="t-catnat"></div></details>
+  </section>
+
+  <section class="bloc l6">
+    <h2>Cours d'eau en temps réel</h2>
+    <p class="sous" id="sous-crues"></p>
+    <div class="tableau" id="t-crues"></div>
+  </section>
+
+  <section class="bloc l6">
+    <h2 id="titre-arr">Paris par arrondissement</h2>
+    <p class="sous" id="sous-arr"></p>
+    <div class="graphe haut"><canvas id="g-arr"></canvas></div>
+    <details><summary>Voir les données</summary><div class="tableau" id="t-arr"></div></details>
+  </section>
+
+  <section class="bloc l6 sources">
+    <h2>Fiabilité et sources</h2>
+    <div class="chiffre-cle" id="fiabilite"></div>
+    <b>Données</b>
+    <ul>
+      <li>Prix : DVF+ open-data (Cerema), DVF géolocalisé et Statistiques DVF (Etalab), contrôle avec Terralyse</li>
+      <li>Loyers : carte des loyers 2022-2025 (ANIL / DHUP, loyers d'annonce charges comprises)</li>
+      <li>Taxe foncière : fiscalité locale des particuliers 2021-2025 (DGFiP)</li>
+      <li>Énergie : DPE des logements existants (ADEME, API data-fair)</li>
+      <li>Population : séries historiques du recensement (INSEE) ; construction : Sitadel (SDES)</li>
+      <li>Risques : arrêtés Cat Nat (GASPAR), aléa retrait-gonflement des argiles 2025 (BRGM / Géorisques)</li>
+      <li>Temps réel : hauteurs des cours d'eau, API Hub'Eau hydrométrie (Vigicrues / SCHAPI)</li>
+      <li>Contours : API Géo (IGN Admin Express) ; fond de carte © OpenStreetMap</li>
+    </ul>
+    <b>Limites</b>
+    <ul>
+      <li>Rendement brut : loyer d'annonce et prix médian, pas un rendement réel</li>
+      <li>Taux de taxe foncière sans la base (valeur locative) : pas de montant en euros</li>
+      <li>Argiles : seules les ventes géolocalisées comptent ; pas de carte pour Paris (aléa nul)</li>
+      <li>Crues : tendance sur 6 h calculée par nos soins, sans valeur de vigilance</li>
+      <li>Médianes sur 5 ventes au moins, aucune vente individuelle affichée</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+// villes de référence de l'accueil : les 4 villes de l'étude en test, les 8 plus grandes villes en prod (fixées au chargement)
+let VILLES = ["Paris", "Toulouse", "Rennes", "Montpellier"];
+const COORD_VILLES = { Paris: [48.857, 2.352], Toulouse: [43.604, 1.444], Rennes: [48.111, -1.68], Montpellier: [43.611, 3.877],
+  Marseille: [43.296, 5.37], Lyon: [45.764, 4.836], Nice: [43.70, 7.27], Nantes: [47.218, -1.554], Strasbourg: [48.573, 7.752] };
+// palette catégorielle validée (8 teintes, ordre fixe), clair / sombre
+const SERIES = { clair: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
+                 sombre: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"] };
+const SEQ = ["#b6d5f8", "#6aabf1", "#338ced", "#1b64be", "#0e3d7e"];          // rampe bleue (clair -> foncé)
+const DIV = ["#1b64be", "#84b9f3", null, "#f4a3a3", "#d63a3b"];               // baisse <- gris -> hausse
+const ETIQUETTES_DPE = ["a", "b", "c", "d", "e", "f", "g"];
+// couleurs réglementaires de l'étiquette énergie (arrêté du 31 mars 2021)
+const COULEURS_DPE = { a: "#009c6d", b: "#52b153", c: "#78bd76", d: "#f4e70f", e: "#f0b50f", f: "#eb8235", g: "#d7221f" };
+const GROUPES_CATNAT = [["inondation", "Inondation, coulée de boue"], ["secheresse", "Sécheresse (argiles)"],
+                        ["mouvement_terrain", "Mouvement de terrain"], ["autre", "Autre"]];
+const COULEURS_CATNAT = { inondation: "#257de0", secheresse: "#f47230", mouvement_terrain: "#00b894", autre: "#9c9c9c" };
+// indicateurs de la carte : annuels (tables de prix, suivent l'année) ou de synthèse (une valeur par zone)
+const INDICS = {
+  prix: { titre: a => `Prix médian ${a}`, fmt: v => nf0.format(v) + " €/m²" },
+  evol: { titre: a => `Évolution 2019 → ${a}`, fmt: v => signe(v) + " %", div: [-10, -3, 3, 10] },
+  ventes: { titre: a => `Ventes ${a}`, fmt: v => nf0.format(v) + " ventes" },
+  rendement: { titre: () => "Rendement brut 2025", fmt: v => nf1.format(v) + " %",
+               champ: () => etat.bien === "maisons" ? "rendement_brut_maison_pct" : "rendement_brut_appartement_pct",
+               note: () => `loyer d'annonce × 12 / prix médian, ${etat.bien === "maisons" ? "maisons" : "appartements"} (filtre Bien)` },
+  taxe: { titre: () => "Taxe foncière 2025", fmt: v => nf1.format(v) + " %", champ: () => "taux_tfb_pct", note: () => "taux global voté sur le bâti" },
+  passoires: { titre: () => "Passoires thermiques", fmt: v => nf0.format(v) + " %", champ: () => "part_fg_pct", note: () => "part des DPE en F ou G (20 DPE au moins)" },
+  pop: { titre: () => "Population 2016 → 2022", fmt: v => signe(v, nf2) + " %/an", champ: () => "evol_pop_2016_2022_pct_an",
+         div: [-1, -0.2, 0.2, 1], note: () => "évolution annuelle moyenne" },
+  construction: { titre: () => "Construction", fmt: v => nf1.format(v) + " ‰", champ: () => "construction_pour_1000_hab",
+                  note: () => "logements commencés par an pour 1 000 habitants, 2020-2024" },
+  catnat: { titre: () => "Arrêtés Cat Nat depuis 2015", fmt: v => nf0.format(v) + " arrêtés", champ: () => "arretes_depuis_2015", note: () => "toutes catégories" },
+  argiles: { titre: () => "Ventes sur argiles", fmt: v => nf0.format(v) + " %", champ: () => "part_ventes_argile_moyen_fort_pct",
+             note: () => "part des ventes géolocalisées en aléa moyen ou fort" },
+};
+const annuel = () => !INDICS[etat.indic].champ;
+
+// selection : réponse de /api/france/commune/<code> pour la commune choisie (null = vue des 4 villes de l'étude)
+const etat = { ville: "toutes", bien: "tous", annee: 2025, indic: "prix", niveau: "france", commune: null, selection: null };
+let D = null;
+const graphes = {};
+
+// ---------- utilitaires ----------
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const couleur = v => { const i = VILLES.indexOf(v); return i >= 0 ? SERIES[sombre() ? "sombre" : "clair"][i] : css("--commune"); };
+const libVilles = () => prod() ? `les ${VILLES.length} plus grandes villes` : `les ${VILLES.length} villes`;
+const nf0 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
+const nf1 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+const nf2 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+const signe = (v, f = nf1) => v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + f.format(Math.abs(v));
+const eur = v => v == null ? "—" : nf0.format(v) + " €";
+const champPrix = () => ({ tous: "prix_m2_median", appartements: "prix_m2_median_appartement", maisons: "prix_m2_median_maison" })[etat.bien];
+const champVentes = () => ({ tous: "ventes", appartements: "ventes_appartements", maisons: "ventes_maisons" })[etat.bien];
+const libBien = () => ({ tous: "logements", appartements: "appartements", maisons: "maisons" })[etat.bien];
+const alpha = (hex, a) => hex + Math.round(a * 255).toString(16).padStart(2, "0");
+const visible = v => etat.ville === "toutes" || etat.ville === v;
+const sombre = () => matchMedia("(prefers-color-scheme: dark)").matches;
+
+// ---------- commune choisie ----------
+const sel = () => etat.selection;
+const ANNEES = [...Array(12)].map((_, i) => 2014 + i);
+const val = (lignes, a, ch = champPrix()) => ((lignes || []).find(l => l.annee === a) || {})[ch] ?? null;
+const evol = (lignes, a, ch = champPrix()) => { const x = val(lignes, a, ch), b = val(lignes, 2019, ch); return x && b ? (x / b - 1) * 100 : null; };
+const court = t => t && t.length > 18 ? t.slice(0, 17) + "…" : t;
+// une ville de l'étude choisie en entier garde sa couleur ; toute autre commune (ou un arrondissement) prend --commune
+const villeEntiere = () => { const z = sel().zone; return z.etude && (z.niveau === "ville" || z.code === z.code_commune_ville); };
+const couleurSel = () => villeEntiere() ? couleur(sel().zone.etude) : css("--commune");
+const nomFrance = () => prod() ? "France" : "Périmètre test";
+// commune, son département, la France : les trois courbes de comparaison
+function comparaison() {
+  const s = sel();
+  const moi = { nom: s.zone.nom, lignes: s.prix, couleur: couleurSel(), tirets: [] };
+  if (!prod()) return [moi];   // mode test : DVF+ ne couvre que les 4 villes, département et périmètre ne sont pas comparables
+  return [
+    moi,
+    { nom: s.zone.nom_departement || "Département " + s.zone.code_departement, lignes: s.departement, couleur: css("--texte2"), tirets: [6, 4] },
+    { nom: nomFrance(), lignes: s.france, couleur: css("--texte2"), tirets: [2, 3] },
+  ];
+}
+const legendeComparaison = (series, extra = "") => series.map(x =>
+  `<span><i class="trait" style="border-color:${x.couleur};border-top-style:${x.tirets.length ? (x.tirets[0] > 3 ? "dashed" : "dotted") : "solid"}"></i>${x.nom}</span>`).join("") + extra;
+
+function tableau(el, colonnes, lignes) {
+  const t = document.getElementById(el);
+  if (!lignes || !lignes.length) { t.innerHTML = '<p class="vide">Pas de données</p>'; return; }
+  t.innerHTML = "<table><thead><tr>" + colonnes.map(c => `<th>${c[0]}</th>`).join("") + "</tr></thead><tbody>" +
+    lignes.map(l => "<tr>" + colonnes.map(c => `<td>${c[1](l)}</td>`).join("") + "</tr>").join("") + "</tbody></table>";
+}
+
+function legendeVilles(el, extra = "") {
+  document.getElementById(el).innerHTML = VILLES.filter(visible)
+    .map(v => `<span><i class="trait" style="border-color:${couleur(v)}"></i>${v}</span>`).join("") + extra;
+}
+
+function dessiner(id, config) {
+  if (graphes[id]) graphes[id].destroy();
+  graphes[id] = new Chart(document.getElementById(id), config);
+}
+
+// étiquettes en fin de courbe (nom de la série, à l'encre du texte), écartées si elles se chevauchent
+Chart.register({
+  id: "etiquettesFin",
+  afterDatasetsDraw(chart, args, opts) {
+    if (!opts || !opts.actif) return;
+    const ctx = chart.ctx, pts = [];
+    chart.data.datasets.forEach((ds, i) => {
+      if (!ds.etiquette || !chart.isDatasetVisible(i)) return;
+      const meta = chart.getDatasetMeta(i);
+      for (let k = ds.data.length - 1; k >= 0; k--) {
+        if (ds.data[k] != null) { pts.push({ x: meta.data[k].x, y: meta.data[k].y, t: ds.etiquette }); break; }
+      }
+    });
+    pts.sort((a, b) => a.y - b.y);
+    for (let k = 1; k < pts.length; k++) if (pts[k].y - pts[k - 1].y < 14) pts[k].y = pts[k - 1].y + 14;
+    ctx.save();
+    ctx.font = "12px system-ui, sans-serif"; ctx.fillStyle = css("--texte"); ctx.textBaseline = "middle";
+    pts.forEach(p => ctx.fillText(p.t, p.x + 8, p.y));
+    ctx.restore();
+  }
+});
+// zone grisée |r| < seuil
+Chart.register({
+  id: "bandeBruit",
+  beforeDatasetsDraw(chart, args, opts) {
+    if (!opts || !opts.actif) return;
+    const x = chart.scales.x, a = chart.chartArea, ctx = chart.ctx;
+    ctx.save(); ctx.fillStyle = css("--neutre");
+    ctx.fillRect(x.getPixelForValue(-opts.seuil), a.top, x.getPixelForValue(opts.seuil) - x.getPixelForValue(-opts.seuil), a.bottom - a.top);
+    ctx.restore();
+  }
+});
+
+function axes(yTitre, extra = {}) {
+  const g = { color: css("--grille") }, b = { color: css("--axe") };
+  return {
+    x: { grid: { display: false }, border: b, ticks: { color: css("--texte2") }, ...(extra.x || {}) },
+    y: { grid: g, border: { display: false }, ticks: { color: css("--texte2") },
+         title: { display: !!yTitre, text: yTitre, color: css("--texte2") }, ...(extra.y || {}) },
+  };
+}
+const survol = { mode: "index", intersect: false };
+
+// ---------- chiffres clés par ville ----------
+const codeVille = v => ((D.villes_etude || []).find(x => x.ville === v) || {}).code_commune_ville;
+const ficheVille = v => (D.synthese || []).find(r => r.code_insee === codeVille(v)) || {};
+const pct = (v, f = nf0) => v == null ? "—" : f.format(v) + " %";
+const champRendement = () => etat.bien === "maisons" ? "rendement_brut_maison_pct" : "rendement_brut_appartement_pct";
+const libRendement = () => etat.bien === "maisons" ? "maisons" : "appartements";
+
+function rendreVilles() {
+  const el = document.getElementById("villes");
+  if (sel()) { el.innerHTML = cartesSelection(); return; }
+  el.innerHTML = VILLES.map(v => {
+    const pa = (D.prix_annuel || []).filter(r => r.ville === v);
+    const p = y => (pa.find(r => r.annee === y) || {})[champPrix()];
+    const p25 = p(2025), p19 = p(2019), f = ficheVille(v);
+    return `<button class="ville ${visible(v) ? "" : "attenue"}" data-ville="${v}" aria-pressed="${etat.ville === v}">
+      <div class="nom"><span class="pastille" style="background:${couleur(v)}"></span>${v}</div>
+      <div class="val">${p25 ? nf0.format(p25) : "—"} <small>€/m² en 2025, ${libBien()}</small></div>
+      <dl>
+        <dt>Évolution depuis 2019</dt><dd>${p25 && p19 ? signe((p25 / p19 - 1) * 100, nf0) + " %" : "—"}</dd>
+        <dt>Rendement brut (${libRendement()})</dt><dd>${pct(f[champRendement()], nf1)}</dd>
+        <dt>Taxe foncière 2025</dt><dd>${pct(f.taux_tfb_pct, nf1)}</dd>
+        <dt>Passoires thermiques (F-G)</dt><dd>${pct(f.part_fg_pct)}</dd>
+        <dt>Arrêtés Cat Nat depuis 2015</dt><dd>${f.arretes_depuis_2015 ?? "—"}</dd>
+      </dl></button>`;
+  }).join("");
+  el.querySelectorAll(".ville").forEach(b => b.onclick = () => choisirVille(etat.ville === b.dataset.ville ? "toutes" : b.dataset.ville));
+}
+
+// commune choisie : elle-même, son département, la France, puis le résumé coût / dynamique / risques
+function cartesSelection() {
+  const s = sel(), a = etat.annee, cv = champVentes(), f = s.fiche || {};
+  const [com, dep, fr] = comparaison();
+  const pc = val(s.prix, a), rang = etat.bien === "tous" && prod() ? s.rangs[a] : null;
+  const ecart = ref => pc && ref ? signe((pc / ref - 1) * 100, nf0) + " %" : "—";
+  const carte = (x, pastille, lignes) => `<div class="ville"><div class="nom">${pastille}${x.nom}</div>
+    <div class="val">${val(x.lignes, a) ? nf0.format(val(x.lignes, a)) : "—"} <small>€/m² en ${a}, ${libBien()}</small></div>
+    <dl><dt>Évolution depuis 2019</dt><dd>${evol(x.lignes, a) != null ? signe(evol(x.lignes, a), nf0) + " %" : "—"}</dd>
+      <dt>Ventes ${a}</dt><dd>${val(x.lignes, a, cv) ? nf0.format(val(x.lignes, a, cv)) : "—"}</dd>${lignes}</dl></div>`;
+  const trait = x => `<i class="trait" style="border-color:${x.couleur};border-top-style:${x.tirets[0] > 3 ? "dashed" : "dotted"}"></i>`;
+  return carte(com, `<span class="pastille" style="background:${com.couleur}"></span>`,
+      `<dt>Rang dans le département</dt><dd>${rang ? `${rang.rang}<sup>${rang.rang === 1 ? "re" : "e"}</sup> sur ${rang.sur}` : "—"}</dd>`)
+    + (prod() ? carte(dep, trait(dep), `<dt>${court(com.nom)} vs département</dt><dd>${ecart(val(dep.lignes, a))}</dd>`)
+      + carte(fr, trait(fr), `<dt>${court(com.nom)} vs France</dt><dd>${ecart(val(fr.lignes, a))}</dd>`)
+      : `<div class="ville" style="grid-column: span 2"><div class="nom">Département et France</div>
+        <div class="sous-val">En mode test, seules les communes des 4 villes sont calculées : la comparaison avec le département et la France
+        n'aurait pas de sens. Passer ADRAI_MODE=prod dans .env (toute la France) pour l'afficher.</div></div>`)
+    + `<div class="ville"><div class="nom">Coût, dynamique, risques</div>
+      <div class="val">${pct(f[champRendement()], nf1)} <small>rendement brut, ${libRendement()}</small></div>
+      <dl><dt>Taxe foncière 2025</dt><dd>${pct(f.taux_tfb_pct, nf1)}</dd>
+        <dt>Passoires thermiques (F-G)</dt><dd>${pct(f.part_fg_pct)}</dd>
+        <dt>Population 2016 → 2022</dt><dd>${f.evol_pop_2016_2022_pct_an != null ? signe(f.evol_pop_2016_2022_pct_an, nf2) + " %/an" : "—"}</dd>
+        <dt>Arrêtés Cat Nat depuis 2015</dt><dd>${f.arretes_depuis_2015 ?? "—"}</dd></dl></div>`;
+}
+
+// ---------- prix annuel ----------
+// courbes commune / département / France (graphes prix et base 100)
+function dessinerComparaison(id, series, labels, valeurs, unite, extra = [], titreY = "€/m²") {
+  dessiner(id, {
+    type: "line",
+    data: { labels, datasets: [...series.map(x => ({ label: x.nom, etiquette: court(x.nom), data: valeurs(x),
+      borderColor: x.couleur, backgroundColor: x.couleur, borderDash: x.tirets, borderWidth: x.tirets.length ? 2 : 2.5,
+      pointRadius: 0, pointHoverRadius: 4, spanGaps: true })), ...extra] },
+    options: { maintainAspectRatio: false, interaction: survol, layout: { padding: { right: 130 } },
+      plugins: { legend: { display: false }, etiquettesFin: { actif: true },
+        tooltip: { callbacks: { label: c => `${c.dataset.label} : ${unite(c.parsed.y)}` } } },
+      scales: axes(titreY, { y: { ticks: { color: css("--texte2"), callback: v => titreY === "€/m²" ? nf0.format(v) : nf1.format(v) } } }) },
+  });
+}
+
+function rendrePrix() {
+  const annees = ANNEES;
+  if (sel()) {
+    const series = comparaison();
+    document.getElementById("titre-prix").textContent = `${sel().zone.nom} : prix médian au m², 2014-2025`;
+    document.getElementById("sous-prix").textContent = `Médiane annuelle des ventes de ${libBien()} (DVF+)${prod() ? ", comparée à son département et à la France entière" : " (mode test : pas de comparaison département / France)"}. Vide si moins de 5 ventes.`;
+    dessinerComparaison("g-prix", series, annees, x => annees.map(a => val(x.lignes, a)), y => nf0.format(y) + " €/m²");
+    document.getElementById("leg-prix").innerHTML = legendeComparaison(series);
+    tableau("t-prix", [["Année", r => r.a], ...series.map((x, i) => [x.nom, r => r.v[i] ? nf0.format(r.v[i]) : "—"])],
+      annees.map(a => ({ a, v: series.map(x => val(x.lignes, a)) })));
+    return;
+  }
+  document.getElementById("titre-prix").textContent = "Prix médian au m², 2014-2025";
+  document.getElementById("sous-prix").textContent = "Ventes de logements, médiane annuelle (DVF+). Le type de bien suit le filtre du haut.";
+  const pa = D.prix_annuel || [];
+  dessiner("g-prix", {
+    type: "line",
+    data: { labels: annees, datasets: VILLES.map(v => ({
+      label: v, etiquette: visible(v) ? v : null,
+      data: annees.map(a => (pa.find(r => r.ville === v && r.annee === a) || {})[champPrix()] ?? null),
+      borderColor: visible(v) ? couleur(v) : alpha(couleur(v), .18), backgroundColor: couleur(v),
+      borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, spanGaps: true })) },
+    options: { maintainAspectRatio: false, interaction: survol, layout: { padding: { right: 84 } },
+      plugins: { legend: { display: false }, etiquettesFin: { actif: true },
+        tooltip: { callbacks: { label: c => `${c.dataset.label} : ${nf0.format(c.parsed.y)} €/m²` } } },
+      scales: axes("€/m²", { y: { ticks: { color: css("--texte2"), callback: v => nf0.format(v) } } }) },
+  });
+  legendeVilles("leg-prix");
+  tableau("t-prix", [["Année", r => r.annee], ...VILLES.map(v => [v, r => r[v] ? nf0.format(r[v]) : "—"])],
+    annees.map(a => Object.fromEntries([["annee", a], ...VILLES.map(v => [v, (pa.find(r => r.ville === v && r.annee === a) || {})[champPrix()]])])));
+}
+
+// ---------- barres groupées : zones (4 villes, ou commune / département / France) ----------
+// zones affichées : les 4 villes, ou la commune choisie (+ médianes du département et de la France en prod)
+function zonesComparees() {
+  const s = sel();
+  if (!s) return VILLES.filter(visible).map(v => ({ nom: v, f: ficheVille(v), couleur: couleur(v) }));
+  const z = [{ nom: s.zone.nom, f: s.fiche || {}, couleur: couleurSel() }];
+  if (prod()) z.push({ nom: "Médiane " + (s.zone.nom_departement || s.zone.code_departement), f: s.fiche_departement || {}, couleur: css("--texte2") },
+                     { nom: "Médiane France", f: s.fiche_france || {}, couleur: css("--texte2") });
+  return z;
+}
+function barres(id, labels, datasets, unite, opts = {}) {
+  dessiner(id, {
+    type: "bar", data: { labels, datasets },
+    options: { indexAxis: opts.horizontal ? "y" : "x", maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${c.dataset.label} : ${unite(c.parsed[opts.horizontal ? "x" : "y"])}` } } },
+      scales: { [opts.horizontal ? "y" : "x"]: { stacked: !!opts.empile, grid: { display: false }, border: { color: css("--axe") }, ticks: { color: css("--texte"), autoSkip: !opts.horizontal } },
+                [opts.horizontal ? "x" : "y"]: { stacked: !!opts.empile, max: opts.max, grid: { color: css("--grille") }, border: { display: false },
+                  ticks: { color: css("--texte2"), callback: v => unite(v) }, title: { display: !!opts.titre, text: opts.titre, color: css("--texte2") } } } },
+  });
+}
+const legendeCarres = (el, items) => document.getElementById(el).innerHTML =
+  items.map(([nom, col]) => `<span><i class="pastille" style="background:${col};border-radius:2px"></i>${nom}</span>`).join("");
+const barre = (label, data, col) => ({ label, data, backgroundColor: col, borderColor: css("--carte"), borderWidth: 1,
+  borderRadius: 4, borderSkipped: false, barPercentage: .8, categoryPercentage: .7 });
+
+// ---------- loyer et rendement ----------
+function rendreLoyer() {
+  const z = zonesComparees(), s = sel();
+  const fonce = sombre() ? "#84b9f3" : "#1757ac", clair = sombre() ? "#1b64be" : "#9dc8f7";
+  document.getElementById("sous-loyer").textContent = "Loyer d'annonce charges comprises × 12 / prix médian au m² du même type de bien, 2025 (ANIL, DVF+). "
+    + (s && prod() ? "Comparé aux médianes des communes du département et de France." : "") + " Avant charges, taxe foncière et vacance.";
+  barres("g-loyer", z.map(x => court(x.nom)), [
+    barre("Appartements", z.map(x => x.f.rendement_brut_appartement_pct ?? null), fonce),
+    barre("Maisons", z.map(x => x.f.rendement_brut_maison_pct ?? null), clair)], v => nf1.format(v) + " %", { titre: "rendement brut" });
+  legendeCarres("leg-loyer", [["Appartements", fonce], ["Maisons", clair]]);
+  const loyers = s ? (s.loyers || []) : [];
+  if (s && loyers.length) {
+    const annees = [...new Set(loyers.map(l => l.annee))].sort();
+    const l = (a, t) => (loyers.find(x => x.annee === a && x.type_logement === t) || {}).loyer_m2;
+    tableau("t-loyer", [["Année", r => r], ["Loyer appartement", r => l(r, "Appartement") ? nf1.format(l(r, "Appartement")) + " €/m²" : "—"],
+      ["Loyer maison", r => l(r, "Maison") ? nf1.format(l(r, "Maison")) + " €/m²" : "—"]], annees);
+    return;
+  }
+  tableau("t-loyer", [["Zone", x => x.nom], ["Loyer appart.", x => x.f.loyer_m2_appartement ? nf1.format(x.f.loyer_m2_appartement) + " €/m²" : "—"],
+    ["Prix appart.", x => x.f.prix_m2_appartement ? nf0.format(x.f.prix_m2_appartement) + " €/m²" : "—"], ["Rendement appart.", x => pct(x.f.rendement_brut_appartement_pct, nf1)],
+    ["Loyer maison", x => x.f.loyer_m2_maison ? nf1.format(x.f.loyer_m2_maison) + " €/m²" : "—"], ["Rendement maison", x => pct(x.f.rendement_brut_maison_pct, nf1)]], z);
+}
+
+// ---------- taxe foncière ----------
+function rendreTaxe() {
+  const annees = [2021, 2022, 2023, 2024, 2025], s = sel();
+  const series = s ? [{ nom: s.zone.nom, lignes: s.taxe || [], couleur: couleurSel(), tirets: [] }]
+    : VILLES.filter(visible).map(v => ({ nom: v, lignes: (D.taxe || []).filter(r => r.code_insee === codeVille(v)), couleur: couleur(v), tirets: [] }));
+  const t = (x, a) => (x.lignes.find(r => r.annee === a) || {}).taux_tfb_pct ?? null;
+  document.getElementById("sous-taxe").textContent = "Taux global sur les propriétés bâties (commune + intercommunalité), DGFiP."
+    + (s && s.taxe && s.taxe[0] && s.taxe[0].code_insee !== s.zone.code ? ` Taux de la ville entière (${s.taxe[0].code_insee}) : il est le même dans tous ses arrondissements.` : "")
+    + " Le montant payé dépend aussi de la valeur locative du bien, absente des données ouvertes.";
+  dessinerComparaison("g-taxe", series, annees, x => annees.map(a => t(x, a)), y => nf2.format(y) + " %", [], "taux (%)");
+  document.getElementById("leg-taxe").innerHTML = legendeComparaison(series);
+  tableau("t-taxe", [["Année", r => r], ...series.map(x => [x.nom, a => t(x, a) != null ? nf2.format(t(x, a)) + " %" : "—"])], annees);
+}
+
+// ---------- DPE ----------
+function rendreDpe() {
+  const s = sel();
+  const zones = s ? [{ nom: s.zone.nom, d: s.dpe || {} }]
+    : VILLES.filter(visible).map(v => ({ nom: v, d: (D.dpe || []).find(r => r.code_insee === codeVille(v)) || {} }));
+  const part = (d, e) => d.dpe ? (d["dpe_" + e] || 0) * 100 / d.dpe : null;
+  barres("g-dpe", zones.map(z => court(z.nom)), ETIQUETTES_DPE.map(e => barre(e.toUpperCase(), zones.map(z => part(z.d, e)), COULEURS_DPE[e])),
+    v => nf0.format(v) + " %", { horizontal: true, empile: true, max: 100 });
+  legendeCarres("leg-dpe", ETIQUETTES_DPE.map(e => [e.toUpperCase(), COULEURS_DPE[e]]));
+  document.getElementById("sous-dpe").textContent = "Répartition des DPE de logements existants établis depuis juillet 2021 (ADEME). F et G : passoires thermiques, "
+    + "interdites à la location en G depuis 2025 et en F à partir de 2028." + (s && s.dpe ? ` ${nf0.format(s.dpe.dpe)} DPE pour ${s.zone.nom}.` : "");
+  tableau("t-dpe", [["Zone", z => z.nom], ["DPE", z => z.d.dpe ? nf0.format(z.d.dpe) : "—"], ...ETIQUETTES_DPE.map(e => [e.toUpperCase(), z => part(z.d, e) == null ? "—" : nf1.format(part(z.d, e)) + " %"]),
+    ["Coût énergie médian", z => z.d.cout_energie_annuel_median_eur ? eur(z.d.cout_energie_annuel_median_eur) + "/an" : "—"]], zones);
+}
+
+// ---------- prix mensuel ----------
+const CHAMP_MENSUEL = { tous: "med_prix_m2_apt_maison", appartements: "med_prix_m2_appartement", maisons: "med_prix_m2_maison" };
+function rendreMensuel() {
+  const conteneur = document.getElementById("mensuel"), sous = document.getElementById("sous-mensuel");
+  Object.keys(graphes).filter(k => k.startsWith("g-mens-")).forEach(k => { graphes[k].destroy(); delete graphes[k]; });
+  const serie = lignes => lignes.map(l => ({ m: l.annee_mois, p: l[CHAMP_MENSUEL[etat.bien]] })).filter(l => l.p != null).sort((a, b) => a.m.localeCompare(b.m));
+  const s = sel();
+  const zones = s ? [{ nom: s.zone.nom, col: couleurSel(), m: serie(s.mensuel || []) }]
+    : VILLES.filter(visible).map(v => ({ nom: v, col: couleur(v), m: serie((D.mensuel || []).filter(r => r.code_insee === codeVille(v))) }));
+  sous.textContent = `Prix médian mensuel des ${libBien()} (Statistiques DVF, neuf inclus). Chaque graphique a sa propre échelle.`
+    + " Paris, Lyon et Marseille ne sont publiées que par arrondissement : choisir un arrondissement pour sa courbe.";
+  conteneur.className = "multiples" + (zones.length === 1 ? " un" : "");
+  conteneur.innerHTML = zones.map((z, i) => `<div><h3><span class="pastille" style="background:${z.col}"></span>${z.nom}</h3>
+    ${z.m.length ? `<div class="graphe"><canvas id="g-mens-${i}"></canvas></div>` : '<p class="vide">Pas de prix mensuel publié pour cette zone.</p>'}</div>`).join("");
+  zones.forEach((z, i) => z.m.length && dessiner("g-mens-" + i, {
+    type: "line", data: { labels: z.m.map(r => r.m), datasets: [{ label: "Prix médian", data: z.m.map(r => r.p), borderColor: z.col, backgroundColor: z.col,
+      borderWidth: 2, pointRadius: 0, pointHoverRadius: 4 }] },
+    options: { maintainAspectRatio: false, interaction: survol, plugins: { legend: { display: false },
+      tooltip: { callbacks: { label: c => `Prix médian : ${nf0.format(c.parsed.y)} €/m²` } } },
+      scales: axes("€/m²", { x: { ticks: { color: css("--texte2"), autoSkip: false, maxRotation: 0,
+        callback(v) { const l = this.getLabelForValue(v); return l.endsWith("-01") ? l.slice(0, 4) : ""; } } },
+        y: { ticks: { color: css("--texte2"), callback: x => nf0.format(x) } } }) } }));
+}
+
+// ---------- arrêtés Cat Nat ----------
+function rendreCatnat() {
+  const s = sel(), sous = document.getElementById("sous-catnat");
+  legendeCarres("leg-catnat", GROUPES_CATNAT.map(([g, nom]) => [nom, COULEURS_CATNAT[g]]));
+  if (s) {
+    const c = s.catnat || [];
+    const annees = c.length ? [...Array(new Date().getFullYear() - 1981)].map((_, i) => 1982 + i) : [];
+    const n = (a, g) => c.filter(r => r.annee === a && r.groupe === g).reduce((t, r) => t + r.arretes, 0);
+    sous.textContent = c.length ? `${s.zone.nom} : arrêtés de reconnaissance de catastrophe naturelle par année de début de l'événement (GASPAR).`
+      + ((s.fiche || {}).code_commune_ville !== s.zone.code ? " Les arrondissements reprennent les arrêtés pris pour la ville." : "")
+      : `Aucun arrêté de catastrophe naturelle pour ${s.zone.nom} depuis 1982.`;
+    barres("g-catnat", annees, GROUPES_CATNAT.map(([g, nom]) => barre(nom, annees.map(a => n(a, g) || null), COULEURS_CATNAT[g])), v => nf0.format(v), { empile: true });
+    tableau("t-catnat", [["Année", r => r.annee], ["Type", r => (GROUPES_CATNAT.find(g => g[0] === r.groupe) || [, r.groupe])[1]], ["Arrêtés", r => r.arretes]],
+      [...c].sort((a, b) => b.annee - a.annee));
+    return;
+  }
+  const z = VILLES.filter(visible).map(v => ({ nom: v, f: ficheVille(v) }));
+  sous.textContent = "Nombre d'arrêtés de reconnaissance de catastrophe naturelle depuis 1982, par type de péril (GASPAR). Choisir une ville pour le détail par année.";
+  barres("g-catnat", z.map(x => x.nom), GROUPES_CATNAT.map(([g, nom]) => barre(nom, z.map(x => x.f["arretes_" + g] ?? null), COULEURS_CATNAT[g])),
+    v => nf0.format(v), { horizontal: true, empile: true });
+  tableau("t-catnat", [["Ville", x => x.nom], ["Total", x => x.f.arretes_catnat ?? "—"], ["Depuis 2015", x => x.f.arretes_depuis_2015 ?? "—"],
+    ...GROUPES_CATNAT.map(([g, nom]) => [nom, x => x.f["arretes_" + g] ?? "—"]), ["Dernier arrêté", x => x.f.dernier_arrete_catnat ? String(x.f.dernier_arrete_catnat).slice(0, 10) : "—"]], z);
+}
+
+// ---------- crues en temps réel ----------
+let CRUES = null;
+const STATUT = { "montée rapide": "▲▲ montée rapide", "en hausse": "▲ en hausse", "en baisse": "▼ en baisse", "stable": "= stable", "historique insuffisant": "… moins de 6 h de mesures" };
+async function chargerCrues() { try { CRUES = await charger("/api/crues"); } catch (e) { CRUES = { stations: [] }; } }
+const parHausse = l => [...l].sort((a, b) => (b.variation_6h_cm ?? -1e9) - (a.variation_6h_cm ?? -1e9));
+// stations de la commune choisie (ou de sa ville entière), puis les autres du département
+function cruesSel() {
+  const z = sel().zone, codes = [z.code, z.code_commune_ville];
+  const st = (CRUES || {}).stations || [];
+  const ici = parHausse(st.filter(x => codes.includes(x.code_commune)));
+  return { commune: ici, departement: parHausse(st.filter(x => x.code_departement === z.code_departement && !ici.includes(x))).slice(0, 15) };
+}
+function rendreCrues() {
+  const s = sel(), sous = document.getElementById("sous-crues");
+  const c = s ? cruesSel() : null;
+  let st;
+  if (s) st = [...c.commune, ...c.departement];
+  else {
+    const deps = new Set((D.villes_etude || []).map(v => v.code_departement));
+    st = parHausse(((CRUES || {}).stations || []).filter(x => prod() || deps.has(x.code_departement))).slice(0, 20);
+  }
+  const toutes = s ? st : ((CRUES || {}).stations || []);
+  const n = k => toutes.filter(x => x.statut === k).length;
+  sous.innerHTML = !toutes.length && !(CRUES || {}).stations?.length
+    ? "Flux temps réel arrêté ou pas encore calculé : lancer <code>sh scripts/run_jobs.sh temps_reel</code> (Hub'Eau → Kafka → Spark Streaming)."
+    : `Hauteur des cours d'eau, Hub'Eau (Vigicrues), recalculée toutes les 2 minutes par Spark Streaming${(CRUES || {}).maj ? `, dernière mesure ${CRUES.maj.replace("T", " ")} UTC` : ""}. `
+      + (s ? `${c.commune.length ? `Stations de ${s.zone.nom}, puis` : `Pas de station à ${s.zone.nom} :`} stations du département, de la plus forte hausse sur 6 h à la plus faible.`
+           : `${toutes.length} stations suivies : ${n("montée rapide")} en montée rapide, ${n("en hausse")} en hausse. Ci-dessous, les 20 plus fortes hausses${prod() ? " de France" : " des départements des 4 villes"}.`)
+      + " Tendance calculée par nos soins (seuils +20 et +50 cm en 6 h), ce n'est pas la vigilance officielle : voir vigicrues.gouv.fr.";
+  tableau("t-crues", [["Station", x => x.station], ["Cours d'eau", x => x.cours_eau || "—"], ["Hauteur", x => x.hauteur_m != null ? nf2.format(x.hauteur_m) + " m" : "—"],
+    ["Sur 6 h", x => x.variation_6h_cm != null ? signe(x.variation_6h_cm) + " cm" : "—"], ["Max 24 h", x => x.hauteur_max_24h_m != null ? nf2.format(x.hauteur_max_24h_m) + " m" : "—"],
+    ["Tendance", x => STATUT[x.statut] || x.statut], ["Mesure", x => x.derniere_mesure ? x.derniere_mesure.slice(5).replace("T", " ") : "—"]], st);
+}
+
+// ---------- arrondissements de Paris ----------
+async function rendreArr() {
+  if (sel() && prod()) return rendreClassement();   // en mode test le département ne contient que la ville
+  document.getElementById("titre-arr").textContent = "Paris par arrondissement";
+  const champ = champPrix();
+  const c = (D.communes || []).filter(r => r.ville === "Paris");
+  const de = a => c.filter(r => r.annee === a);
+  const l = de(etat.annee).filter(r => r[champ] != null).sort((a, b) => b[champ] - a[champ]);
+  const ref = Object.fromEntries(de(2019).map(r => [r.code_insee, r[champ]]));
+  document.getElementById("sous-arr").textContent = `Prix médian au m² en ${etat.annee}, ${libBien()}, du plus cher au moins cher (DVF+). Vide si moins de 5 ventes.`;
+  const col = etat.ville === "toutes" || etat.ville === "Paris" ? couleur("Paris") : alpha(couleur("Paris"), .3);
+  dessiner("g-arr", {
+    type: "bar", data: { labels: l.map(r => r.nom), datasets: [{ label: "Prix médian", data: l.map(r => r[champ]), backgroundColor: col,
+      borderRadius: 4, borderSkipped: "start", barPercentage: .8, categoryPercentage: .9 }] },
+    options: { indexAxis: "y", maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: x => { const r = l[x.dataIndex];
+        const ev = ref[r.code_insee] ? ` · ${signe((r[champ] / ref[r.code_insee] - 1) * 100)} % depuis 2019` : "";
+        return `${nf0.format(r[champ])} €/m² · ${nf0.format(r[champVentes()] ?? 0)} ventes${ev}`; } } } },
+      scales: { x: { grid: { color: css("--grille") }, border: { display: false }, ticks: { color: css("--texte2"), callback: v => nf0.format(v) } },
+                y: { grid: { display: false }, border: { color: css("--axe") }, ticks: { color: css("--texte"), autoSkip: false } } } },
+  });
+  tableau("t-arr", [["Arrondissement", r => r.nom], ["€/m²", r => nf0.format(r[champ])], ["Ventes", r => nf0.format(r[champVentes()] ?? 0)],
+    ["Depuis 2019", r => ref[r.code_insee] ? signe((r[champ] / ref[r.code_insee] - 1) * 100) + " %" : "—"]], l);
+}
+
+// commune choisie : les communes les plus chères de son département, la commune choisie en couleur
+const TOP_CLASSEMENT = 20;
+async function rendreClassement() {
+  const s = sel(), z = s.zone, champ = champPrix(), a = etat.annee;
+  const d = await chargerDep(z.code_departement);
+  if (sel() !== s) return;   // une autre commune a été choisie pendant le chargement
+  const moi = r => r.code_insee === z.code || (z.niveau === "ville" && r.ville === z.nom);
+  const toutes = d.prix.filter(r => r.annee === a && r[champ] != null).sort((x, y) => y[champ] - x[champ]);
+  toutes.forEach((r, i) => r.rang = i + 1);
+  const l = toutes.slice(0, TOP_CLASSEMENT);
+  toutes.slice(TOP_CLASSEMENT).filter(moi).forEach(r => l.push(r));
+  const ref = Object.fromEntries(d.prix.filter(r => r.annee === 2019).map(r => [r.code_insee, r[champ]]));
+  const nomDep = z.nom_departement || z.code_departement;
+  document.getElementById("titre-arr").textContent = `Communes les plus chères : ${nomDep}`;
+  const dedans = toutes.some(moi);
+  document.getElementById("sous-arr").textContent = `Prix médian au m² en ${a}, ${libBien()}, ${l.length < toutes.length ? `${TOP_CLASSEMENT} premières communes sur ${toutes.length}` : `${toutes.length} communes`} avec au moins 5 ventes (DVF+). `
+    + (dedans ? `${z.nom} en couleur.` : `${z.nom} n'a pas de prix en ${a} pour ce type de bien.`)
+    + (prod() ? "" : " Mode test : seules les communes des 4 villes ont des prix.");
+  dessiner("g-arr", {
+    type: "bar", data: { labels: l.map(r => `${r.rang}. ${court(r.nom)}`), datasets: [{ label: "Prix médian", data: l.map(r => r[champ]),
+      backgroundColor: l.map(r => moi(r) ? couleurSel() : css("--axe")), borderRadius: 4, borderSkipped: "start", barPercentage: .8, categoryPercentage: .9 }] },
+    options: { indexAxis: "y", maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { title: x => l[x[0].dataIndex].nom, label: x => { const r = l[x.dataIndex];
+        const ev = ref[r.code_insee] ? ` · ${signe((r[champ] / ref[r.code_insee] - 1) * 100)} % depuis 2019` : "";
+        return `${nf0.format(r[champ])} €/m² · ${nf0.format(r[champVentes()] ?? 0)} ventes${ev}`; } } } },
+      scales: { x: { grid: { color: css("--grille") }, border: { display: false }, ticks: { color: css("--texte2"), callback: v => nf0.format(v) } },
+                y: { grid: { display: false }, border: { color: css("--axe") }, ticks: { color: css("--texte"), autoSkip: false } } } },
+  });
+  tableau("t-arr", [["Rang", r => r.rang], ["Commune", r => r.nom], ["€/m²", r => nf0.format(r[champ])], ["Ventes", r => nf0.format(r[champVentes()] ?? 0)],
+    ["Depuis 2019", r => ref[r.code_insee] ? signe((r[champ] / ref[r.code_insee] - 1) * 100) + " %" : "—"]], toutes);
+}
+
+// ---------- carte : France (départements) -> département (communes) ----------
+let carte, couche, fond, legende, stations, reperes, retour;
+let FR = null;
+const cacheDep = {};
+const prod = () => D && D.meta.mode === "prod";
+const fmtIndic = v => INDICS[etat.indic].fmt(v);
+const titreIndic = () => INDICS[etat.indic].titre(etat.annee);
+
+async function charger(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + " : " + r.status); return r.json(); }
+async function chargerFrance() { if (!FR) FR = await charger("/api/france/departements"); return FR; }
+async function chargerDep(dep) { if (!cacheDep[dep]) cacheDep[dep] = await charger(`/api/france/departement/${dep}`); return cacheDep[dep]; }
+
+// valeurs de l'indicateur choisi, par zone (commune ou département) : prix de l'année choisie, ou synthèse
+function valeurs(prix, synthese, cle) {
+  const out = {};
+  if (!annuel()) {
+    const champ = INDICS[etat.indic].champ();
+    (synthese || []).forEach(l => { out[l[cle]] = { ligne: l, v: l[champ] ?? null }; });
+    return out;
+  }
+  const parZone = {};
+  prix.forEach(l => { (parZone[l[cle]] = parZone[l[cle]] || {})[l.annee] = l; });
+  Object.entries(parZone).forEach(([z, a]) => {
+    const r = a[etat.annee] || {}, b = (a[2019] || {})[champPrix()];
+    out[z] = { ligne: r, base: b,
+      v: etat.indic === "prix" ? r[champPrix()] ?? null : etat.indic === "ventes" ? r[champVentes()] ?? null
+         : (b && r[champPrix()] ? (r[champPrix()] / b - 1) * 100 : null) };
+  });
+  return out;
+}
+function quantiles(vals, n) {
+  const s = [...vals].sort((a, b) => a - b);
+  return [...Array(n - 1)].map((_, i) => s[Math.floor((i + 1) * s.length / n)]);
+}
+function classe(v, bornes) { let i = 0; while (i < bornes.length && v >= bornes[i]) i++; return i; }
+function echelle(vals) {
+  const div = INDICS[etat.indic].div;
+  if (div) return { div, couleurs: DIV.map(c => c || css("--neutre")), bornes: div };
+  const uniques = [...new Set(vals)].sort((a, b) => a - b);
+  if (uniques.length < SEQ.length) {   // trop peu de zones pour des quintiles : une classe par valeur
+    const k = Math.max(uniques.length, 1);
+    return { couleurs: SEQ.slice(SEQ.length - k), bornes: uniques.slice(1), etiquettes: uniques.map(fmtIndic) };
+  }
+  return { couleurs: SEQ, bornes: quantiles(vals, SEQ.length) };
+}
+function infobulle(nom, z) {
+  const r = z ? z.ligne : {};
+  if (!annuel()) return `<b>${nom}</b><br>${titreIndic()} : ${z && z.v != null ? fmtIndic(z.v) : "—"}`
+    + `<br><span style="color:${css("--texte2")}">${INDICS[etat.indic].note()}</span>`;
+  const ev = z && z.base && r[champPrix()] ? signe((r[champPrix()] / z.base - 1) * 100) + " %" : "—";
+  return `<b>${nom}</b><br>Prix médian ${etat.annee} (${libBien()}) : ${r[champPrix()] ? nf0.format(r[champPrix()]) + " €/m²" : "—"}`
+    + `<br>Évolution depuis 2019 : ${ev}<br>Ventes ${etat.annee} : ${r[champVentes()] ? nf0.format(r[champVentes()]) : "—"}`;
+}
+function majLegende(e, note, gris) {
+  const lims = e.etiquettes ? e.etiquettes
+    : e.couleurs.map((_, i) => i === 0 ? `< ${fmtIndic(e.bornes[0])}` : i === e.couleurs.length - 1 ? `≥ ${fmtIndic(e.bornes[i - 1])}` : `${fmtIndic(e.bornes[i - 1])} – ${fmtIndic(e.bornes[i])}`);
+  legende.getContainer().innerHTML = `<b>${titreIndic()}</b><br>` + e.couleurs.map((c, i) => `<i style="background:${c}"></i>${lims[i]}`).join("<br>")
+    + `<br><i style="background:${css("--axe")}"></i>${gris || (annuel() ? (prod() ? "moins de 5 ventes" : "pas de prix (hors périmètre test)") : "pas de donnée")}`
+    + (note ? `<br><span style="color:${css("--texte2")}">${note}</span>` : "");
+}
+
+function initCarte() {
+  if (carte) return;
+  carte = L.map(document.getElementById("carte"), { scrollWheelZoom: false });
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 16,
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · contours IGN / Etalab' }).addTo(carte);
+  legende = L.control({ position: "topright" });
+  legende.onAdd = () => L.DomUtil.create("div", "leg-carte");
+  legende.addTo(carte);
+  retour = L.control({ position: "topleft" });
+  retour.onAdd = () => { const b = L.DomUtil.create("button", "btn-retour"); b.textContent = "← France";
+    L.DomEvent.on(b, "click", e => { L.DomEvent.stop(e); allerFrance(); }); return b; };
+}
+function nettoyer() { [couche, reperes, stations].forEach(c => c && c.remove()); couche = reperes = stations = null; }
+
+let rendu = 0;
+async function rendreCarte() {
+  initCarte();
+  document.getElementById("note-indic").textContent = annuel() ? `année ${etat.annee} (curseur du haut)` : INDICS[etat.indic].note();
+  const n = ++rendu;   // un rendu plus récent annule celui-ci (chargements asynchrones)
+  try {
+    if (etat.niveau === "france") await rendreFrance(n); else await rendreDepartement(etat.niveau, n);
+  } catch (e) {
+    document.getElementById("fil").textContent = "Carte indisponible : " + e.message + " (lancer les jobs referentiel, dvfplus et synthese).";
+  }
+}
+
+async function rendreFrance(n) {
+  retour.remove();
+  document.getElementById("fil").textContent = prod() ? "France entière, par département (médiane des communes pour les indicateurs de synthèse). Cliquer sur un département pour voir ses communes."
+    : "Mode test : les 4 villes de l'étude. Cliquer sur une ville pour voir ses communes ou arrondissements.";
+  if (!prod()) {   // mode test : seules les 4 villes sont calculées, on les montre en repères
+    if (n !== rendu) return;
+    nettoyer();
+    const valeur = v => annuel() ? valeurs((D.prix_annuel || []).filter(r => r.ville === v), null, "ville")[v]
+      : { v: ficheVille(v)[INDICS[etat.indic].champ()] ?? null };
+    reperes = L.layerGroup(VILLES.map(v => {
+      const z = valeur(v);
+      return L.circleMarker(COORD_VILLES[v], { radius: 9, color: css("--carte"), weight: 2, fillColor: couleur(v), fillOpacity: 1 })
+        .bindTooltip(`<b>${v}</b> · ${z && z.v != null ? fmtIndic(z.v) : "—"}`, { permanent: true, direction: v === "Toulouse" ? "left" : "right",
+          offset: [v === "Toulouse" ? -10 : 10, 0], className: "etiq-ville" })
+        .on("click", () => choisirVille(v));
+    })).addTo(carte);
+    legende.getContainer().innerHTML = `<b>${titreIndic()}</b><br><span style="color:${css("--texte2")}">valeur de la ville entière.<br>Mode prod (.env) : toute la France.</span>`;
+    carte.fitBounds(L.latLngBounds(Object.values(COORD_VILLES)), { paddingTopLeft: [30, 30], paddingBottomRight: [250, 30], maxZoom: 6 });
+    tableau("t-carte", [["Ville", v => v], [titreIndic(), v => { const z = valeur(v); return z && z.v != null ? fmtIndic(z.v) : "—"; }]], VILLES);
+    return;
+  }
+  const fr = await chargerFrance();
+  if (n !== rendu) return;
+  nettoyer();
+  const vals = valeurs(fr.prix, fr.synthese, "code_departement");
+  const e = echelle(Object.values(vals).map(z => z.v).filter(v => v != null));
+  couche = L.geoJSON(fr.contours, {
+    style: f => { const z = vals[f.properties.code_departement];
+      return { color: css("--carte"), weight: 1, fillOpacity: .82, fillColor: !z || z.v == null ? css("--axe") : e.couleurs[classe(z.v, e.bornes)] }; },
+    onEachFeature: (f, lyr) => {
+      const d = f.properties.code_departement;
+      lyr.bindTooltip(infobulle(`${f.properties.nom_departement} (${d})`, vals[d]), { sticky: true });
+      lyr.on({ mouseover: ev => ev.target.setStyle({ weight: 2.5, color: css("--texte") }), mouseout: ev => couche.resetStyle(ev.target),
+               click: () => allerDepartement(d) });
+    },
+  }).addTo(carte);
+  majLegende(e, e.div ? "" : "classes : quintiles des départements", annuel() ? "absent de DVF (Alsace-Moselle)" : null);
+  carte.fitBounds(L.latLngBounds([[41.3, -5.2], [51.1, 9.6]]), { paddingBottomRight: [200, 0] });   // métropole
+  tableau("t-carte", [["Département", f => `${f.properties.nom_departement} (${f.properties.code_departement})`],
+    [titreIndic(), f => { const z = vals[f.properties.code_departement]; return z && z.v != null ? fmtIndic(z.v) : "—"; }]],
+    fr.contours.features);
+}
+
+async function rendreDepartement(dep, n) {
+  const d = await chargerDep(dep);
+  if (n !== rendu) return;
+  nettoyer();
+  retour.addTo(carte);
+  const vals = valeurs(d.prix, d.synthese, "code_insee");
+  const e = echelle(Object.values(vals).map(z => z.v).filter(v => v != null));
+  const villeDe = Object.fromEntries(d.prix.map(r => [r.code_insee, r.ville]));
+  const nomDep = (FR && FR.prix.find(r => r.code_departement === dep) || {}).nom_departement || (d.prix[0] || {}).nom_departement || "";
+  document.getElementById("fil").textContent = `Département ${nomDep ? nomDep + " " : ""}(${dep}) : ${Object.values(vals).filter(z => z.v != null).length} communes avec une valeur.`
+    + (prod() ? " Cliquer sur une commune pour sa fiche." : " Mode test : seules les communes des 4 villes sont calculées.");
+  const etude = f => etat.ville !== "toutes" && villeDe[f.properties.code_insee] === etat.ville;
+  couche = L.geoJSON(d.contours, {
+    style: f => { const z = vals[f.properties.code_insee], sel = f.properties.code_insee === etat.commune;
+      return { color: sel ? css("--texte") : css("--carte"), weight: sel ? 3 : .8, fillOpacity: .82,
+               fillColor: !z || z.v == null ? css("--axe") : e.couleurs[classe(z.v, e.bornes)] }; },
+    onEachFeature: (f, lyr) => {
+      lyr.bindTooltip(infobulle(f.properties.nom, vals[f.properties.code_insee]), { sticky: true });
+      lyr.on({ mouseover: ev => ev.target.setStyle({ weight: 2.5, color: css("--texte") }), mouseout: ev => couche.resetStyle(ev.target),
+               click: () => { if (vals[f.properties.code_insee] || villeDe[f.properties.code_insee]) selectionner(f.properties.code_insee); } });
+    },
+  }).addTo(carte);
+  // stations Hub'Eau du département : repère noir, tendance dans l'infobulle
+  stations = L.layerGroup(((CRUES || {}).stations || []).filter(s => s.code_departement === dep && s.latitude != null).map(s =>
+    L.circleMarker([s.latitude, s.longitude], { radius: s.statut === "montée rapide" ? 7 : 4, color: css("--carte"), weight: 1.5,
+      fillColor: css("--texte"), fillOpacity: 1 })
+      .bindTooltip(`<b>${s.station}</b><br>${s.cours_eau || ""} · ${s.hauteur_m != null ? nf2.format(s.hauteur_m) + " m" : "—"}`
+        + `<br>${STATUT[s.statut] || s.statut}${s.variation_6h_cm != null ? ` (${signe(s.variation_6h_cm)} cm en 6 h)` : ""}`))).addTo(carte);
+  majLegende(e, (e.div ? "" : `classes : quintiles des communes du ${dep}`) + (stations.getLayers().length ? "<br>● station hydrométrique (temps réel)" : ""));
+  const cibles = d.contours.features.filter(etude);
+  const zone = L.geoJSON({ type: "FeatureCollection", features: cibles.length ? cibles : d.contours.features }).getBounds();
+  if (etat.commune) { const c = d.contours.features.find(f => f.properties.code_insee === etat.commune); if (c) zone.extend(L.geoJSON(c).getBounds()); }
+  carte.fitBounds(zone, { paddingTopLeft: [30, 30], paddingBottomRight: [250, 30], maxZoom: 12 });
+  const avec = d.contours.features.filter(f => vals[f.properties.code_insee] && vals[f.properties.code_insee].v != null)
+    .sort((a, b) => vals[b.properties.code_insee].v - vals[a.properties.code_insee].v);
+  tableau("t-carte", [["Commune", f => f.properties.nom], [titreIndic(), f => fmtIndic(vals[f.properties.code_insee].v)]], avec);
+}
+
+function allerFrance() { etat.niveau = "france"; rendreCarte(); }   // la commune choisie reste choisie
+function allerDepartement(dep) { etat.niveau = dep; rendreCarte(); }
+
+// ---------- choix d'une commune : tout le dashboard s'adapte ----------
+let minuterie;
+const champRecherche = document.getElementById("q"), suggestions = document.getElementById("suggestions");
+champRecherche.oninput = () => {
+  clearTimeout(minuterie);
+  minuterie = setTimeout(async () => {
+    const q = champRecherche.value.trim();
+    if (q.length < 2) { suggestions.hidden = true; return; }
+    const res = await charger(`/api/france/recherche?q=${encodeURIComponent(q)}`);
+    suggestions.innerHTML = res.length ? res.map(c => `<li><button data-code="${c.code_insee}">${c.nom} <span>${c.nom_departement || ""} (${c.code_departement})</span></button></li>`).join("")
+      : `<li class="vide">Aucune commune avec des prix${prod() ? "" : " (mode test : 4 villes)"}</li>`;
+    suggestions.hidden = false;
+    suggestions.querySelectorAll("button").forEach(b => b.onclick = () => { suggestions.hidden = true; champRecherche.value = ""; selectionner(b.dataset.code); });
+  }, 200);
+};
+champRecherche.onkeydown = e => { if (e.key === "Enter") { const b = suggestions.querySelector("button"); if (b && !suggestions.hidden) b.click(); } };
+document.addEventListener("click", e => { if (!e.target.closest(".recherche")) suggestions.hidden = true; });
+
+// code = code INSEE d'une commune, ou de Paris / Lyon / Marseille entières ; null = retour aux 4 villes
+async function selectionner(code) {
+  const a = document.getElementById("alerte");
+  if (code) {
+    let s;
+    try { s = await charger(`/api/france/commune/${code}`); }
+    catch (e) { a.hidden = false; a.textContent = `Pas de prix pour la commune ${code}${prod() ? "" : " (mode test : seules les 4 villes ont des prix)"}.`; return; }
+    a.hidden = !(D.meta.absents || []).length;
+    etat.selection = s; etat.commune = code;
+    etat.niveau = s.zone.code_departement;
+    etat.ville = s.zone.etude || "toutes";
+  } else {
+    etat.selection = null; etat.commune = null; etat.niveau = "france"; etat.ville = "toutes";
+  }
+  majEntete();
+  history.replaceState(null, "", code ? `?commune=${code}` : location.pathname);
+  tout();
+}
+
+function majEntete() {
+  const s = sel(), f = document.getElementById("f-ville"), autre = f.querySelector('option[value="autre"]');
+  const p = document.getElementById("perimetre");
+  if (!s) { autre.hidden = true; f.value = "toutes"; p.textContent = prod() ? "France entière · " + VILLES.join(", ") : VILLES.join(", "); return; }
+  const ve = (D.villes_etude || []).find(x => x.code_commune_ville === s.zone.code);
+  if (ve) { autre.hidden = true; f.value = ve.ville; }
+  else { autre.hidden = false; autre.textContent = s.zone.nom; f.value = "autre"; }
+  p.innerHTML = `<b>${s.zone.nom}</b> (${s.zone.nom_departement || ""}, ${s.zone.code_departement}) · <a href="#" id="retour-villes">revenir à ${libVilles()}</a>`;
+  document.getElementById("retour-villes").onclick = e => { e.preventDefault(); selectionner(null); };
+}
+
+// fiche : quatre blocs, la commune comparée aux médianes des communes de son département et de France
+const LIGNES_FICHE = [
+  ["Prix", [
+    ["Prix médian au m², 2025", "prix_m2", v => nf0.format(v) + " €"],
+    ["Évolution du prix 2019-2025", "evol_prix_2019_2025_pct", v => signe(v, nf0) + " %"],
+    ["Ventes pour 1 000 habitants", "ventes_pour_1000_hab", v => nf1.format(v)],
+    ["Loyer d'annonce appartement", "loyer_m2_appartement", v => nf1.format(v) + " €/m²"],
+    ["Rendement brut appartement", "rendement_brut_appartement_pct", v => nf1.format(v) + " %"],
+    ["Rendement brut maison", "rendement_brut_maison_pct", v => nf1.format(v) + " %"]]],
+  ["Coût de détention", [
+    ["Taxe foncière (taux 2025)", "taux_tfb_pct", v => nf1.format(v) + " %"],
+    ["Hausse du taux depuis 2021", "evol_tfb_2021_2025_pts", v => signe(v, nf1) + " pt"],
+    ["Taxe ordures ménagères", "taux_teom_pct", v => nf1.format(v) + " %"],
+    ["Passoires thermiques (DPE F-G)", "part_fg_pct", v => nf0.format(v) + " %"],
+    ["Coût énergie médian d'un logement", "cout_energie_annuel_median_eur", v => nf0.format(v) + " €/an"]]],
+  ["Dynamique", [
+    ["Population 2022", "population_2022", v => nf0.format(v)],
+    ["Évolution 2016-2022", "evol_pop_2016_2022_pct_an", v => signe(v, nf2) + " %/an"],
+    ["Logements vacants", "part_vacants_pct", v => nf1.format(v) + " %"],
+    ["Résidences secondaires", "part_residences_secondaires_pct", v => nf1.format(v) + " %"],
+    ["Logements commencés / 1 000 hab.", "construction_pour_1000_hab", v => nf1.format(v) + " /an"]]],
+  ["Risques", [
+    ["Arrêtés Cat Nat depuis 1982", "arretes_catnat", v => nf0.format(v)],
+    ["… dont depuis 2015", "arretes_depuis_2015", v => nf0.format(v)],
+    ["Inondations depuis 2015", "arretes_inondation_depuis_2015", v => nf0.format(v)],
+    ["Sécheresses depuis 2015", "arretes_secheresse_depuis_2015", v => nf0.format(v)],
+    ["Ventes sur argiles (aléa moyen/fort)", "part_ventes_argile_moyen_fort_pct", v => nf0.format(v) + " %"],
+    ["Maisons vendues sur argiles", "part_maisons_argile_moyen_fort_pct", v => nf0.format(v) + " %"]]],
+];
+function rendreFiche() {
+  const el = document.getElementById("fiche-contenu");
+  const s = sel();
+  if (!s) { el.innerHTML = `<p class="vide">Choisir une commune : recherche en haut de la page, liste « Ville » ou clic sur la carte.<br>Tout le tableau de bord s'adapte alors à la commune.</p>`; return; }
+  const a = etat.annee, ch = champPrix(), z = s.zone, f = s.fiche || {};
+  const r = (s.prix.find(x => x.annee === a) || {});
+  const rang = etat.bien === "tous" && prod() ? s.rangs[a] : null;
+  const cols = prod() ? [["Commune", f], ["Dép.", s.fiche_departement || {}], ["France", s.fiche_france || {}]] : [["Commune", f]];
+  const c = cruesSel(), cr = c.commune[0];
+  const fmt = (fn, v) => v == null ? "—" : fn(v);
+  el.innerHTML = `<h3>${z.nom} <span class="sous-titre">${z.niveau === "ville" ? "ville entière · " : ""}${z.nom_departement || ""} (${z.code_departement})</span></h3>
+    <div class="chiffre-cle">
+      <div><b>${r[ch] ? nf0.format(r[ch]) + " €" : "—"}</b>prix médian au m² ${a}, ${libBien()}</div>
+      <div><b>${evol(s.prix, a) != null ? signe(evol(s.prix, a), nf0) + " %" : "—"}</b>depuis 2019</div>
+      <div><b>${rang ? `${rang.rang}<sup>${rang.rang === 1 ? "re" : "e"}</sup>/${rang.sur}` : r[champVentes()] ? nf0.format(r[champVentes()]) : "—"}</b>${rang ? "rang dans le département" : `ventes en ${a}`}</div>
+    </div>
+    <table class="fiche"><thead><tr><th></th>${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr></thead><tbody>`
+    + LIGNES_FICHE.map(([bloc, lignes]) => `<tr class="bloc-fiche"><th colspan="${cols.length + 1}">${bloc}</th></tr>`
+      + lignes.map(([lib, champ, fn]) => `<tr><td>${lib}</td>${cols.map(c => `<td>${fmt(fn, c[1][champ])}</td>`).join("")}</tr>`).join("")).join("")
+    + `<tr><td>Cours d'eau, maintenant</td><td colspan="${cols.length}">${cr ? `${STATUT[cr.statut] || cr.statut} · ${cr.station}` : c.departement.length ? "pas de station dans la commune" : "pas de mesure temps réel"}</td></tr>`
+    + `</tbody></table>
+    <p class="sous">${prod() ? "Dép. et France : médiane des communes (chaque commune compte autant). " : "Mode test : pas de comparaison département / France. "}`
+    + `${f.loyer_niveau_calcul ? `Loyer estimé au niveau « ${f.loyer_niveau_calcul} » par l'ANIL. ` : ""}Vide : donnée absente ou trop peu d'observations.</p>`;
+}
+
+// ---------- filtres ----------
+function choisirVille(v) {
+  if (v === "autre") return;
+  if (v === "toutes") return selectionner(null);
+  const ve = (D.villes_etude || []).find(x => x.ville === v);
+  if (ve) selectionner(ve.code_commune_ville);
+}
+document.getElementById("f-ville").onchange = e => choisirVille(e.target.value);
+function segment(id, cle, apres) {
+  document.querySelectorAll(`#${id} button`).forEach(b => b.onclick = () => {
+    etat[cle] = b.dataset.v;
+    document.querySelectorAll(`#${id} button`).forEach(x => x.setAttribute("aria-pressed", x === b));
+    apres ? apres() : tout();
+  });
+}
+segment("f-bien", "bien");
+document.getElementById("f-indic").onchange = e => { etat.indic = e.target.value; const r = document.getElementById("f-annee");
+  r.min = etat.indic === "evol" ? 2020 : 2014; if (etat.annee < +r.min) { etat.annee = +r.min; r.value = r.min; }
+  document.getElementById("f-annee-val").textContent = etat.annee; rendreCarte(); };
+document.getElementById("f-annee").oninput = e => { etat.annee = +e.target.value; document.getElementById("f-annee-val").textContent = etat.annee;
+  rendreCarte(); rendreArr(); rendreFiche(); if (sel()) rendreVilles(); };
+document.getElementById("lien-tr").href = `${location.protocol}//${location.hostname}:8050`;
+
+function tout() {
+  Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+  Chart.defaults.color = css("--texte2");
+  [rendreVilles, rendreCarte, rendreFiche, rendrePrix, rendreLoyer, rendreTaxe, rendreDpe, rendreMensuel, rendreCatnat, rendreCrues, rendreArr]
+    .forEach(f => { try { const r = f(); if (r && r.catch) r.catch(e => console.error(f.name, e)); } catch (e) { console.error(f.name, e); } });
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", tout);
+
+// temps réel : l'état des cours d'eau est relu toutes les 2 minutes (rythme du job Spark Streaming)
+setInterval(async () => { await chargerCrues(); if (D) { rendreCrues(); rendreFiche(); } }, 120000);
+
+Promise.all([fetch("/api/donnees").then(r => r.json()), chargerCrues()]).then(([d]) => {
+  D = d;
+  if (d.meta.mode === "prod") VILLES = [...new Set((d.villes_etude || []).map(v => v.ville))];   // ordre : population
+  const choix = document.getElementById("f-ville");
+  choix.querySelector('option[value="toutes"]').textContent = libVilles().replace(/^l/, "L");
+  VILLES.forEach(v => choix.insertBefore(new Option(v, v), choix.querySelector('option[value="autre"]')));
+  majEntete();
+  document.getElementById("meta").textContent = (d.meta.mode === "prod" ? "mode prod : toute la France" : "mode test : 4 villes")
+    + ` · résultats lus dans HDFS le ${d.meta.lu_le}`;
+  if (d.meta.absents.length) {
+    const a = document.getElementById("alerte");
+    a.hidden = false; a.textContent = "Résultats absents de HDFS : " + d.meta.absents.join(", ") + ". Lancer sh scripts/run_jobs.sh.";
+  }
+  const f = document.getElementById("fiabilite");
+  const k = d.controle || {};
+  const ventes = k.ventes_total;
+  f.innerHTML = `<div><b>${k.ecart_terralyse_pct != null ? nf2.format(k.ecart_terralyse_pct) + " %" : "—"}</b>écart moyen avec Terralyse</div>
+    <div><b>${k.ecart_dvf_etalab_pct != null ? nf2.format(k.ecart_dvf_etalab_pct) + " %" : "—"}</b>écart DVF+ / DVF Etalab</div>
+    <div><b>${ventes != null ? nf0.format(ventes) : "—"}</b>ventes analysées, 2014-2025</div>`;
+  // /?commune=44109 ou /?ville=Toulouse
+  const params = new URLSearchParams(location.search);
+  if (params.get("commune")) selectionner(params.get("commune"));
+  else if (VILLES.includes(params.get("ville"))) choisirVille(params.get("ville"));
+  else tout();
+}).catch(e => { document.getElementById("meta").textContent = "erreur de chargement : " + e; });
+</script>
+</body>
+</html>

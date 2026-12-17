@@ -14,6 +14,7 @@ Sorties (HDFS /data/processed/dvfplus/ en Parquet + CSV dans data/processed/dvfp
     prix_m2_commune_annee
     prix_m2_ville_annee
     prix_m2_departement_annee   pour la carte de France (en test : communes du périmètre seulement)
+    prix_m2_france_annee        référence nationale des fiches communes (en test : périmètre seulement)
     controle    écarts avec DVF Etalab et Terralyse
     ventes      (HDFS Parquet UNIQUEMENT) : une ligne par vente retenue, avec x/y Lambert 93,
                                     pour croiser plus tard avec des zonages de risque. Données individuelles :
@@ -85,6 +86,11 @@ def main():
         .orderBy("code_departement", "annee")
     )
     ecrire(par_departement, "dvfplus/prix_m2_departement_annee")
+    par_pays = (
+        agreger(ventes.withColumn("perimetre", F.lit("France" if PROD else "perimetre test")), "perimetre")
+        .orderBy("annee")
+    )
+    ecrire(par_pays, "dvfplus/prix_m2_france_annee")
 
     # Contrôle : même commune, même année, avec DVF Etalab (2021-2025) et Terralyse (2014-2025)
     etalab = lire_resultat(spark, "dvf/prix_m2_commune_annee").select(

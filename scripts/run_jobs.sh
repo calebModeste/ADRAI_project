@@ -1,17 +1,18 @@
 #!/bin/sh
-# Lance les jobs Spark de la partie "prix + assurance" sur le cluster (master + 2 workers),
+# Lance les jobs Spark de la partie "où acheter en France ?" sur le cluster (master + 2 workers),
 # depuis le conteneur jupyter, puis le contrôle qualité. S'arrête à la première erreur.
 #
-#   sh scripts/run_jobs.sh                -> toute la chaîne, périmètre de data/ref/villes.csv
-#   sh scripts/run_jobs.sh dvfplus        -> un seul job (referentiel | dvf | stats | dvfplus | assurance | croisement | graphes | qualite | dashboard)
-#   sh scripts/run_jobs.sh dashboard      -> (re)lance le dashboard global sur http://localhost:8051
+#   sh scripts/run_jobs.sh                -> toute la chaîne (batch + temps réel + dashboard)
+#   sh scripts/run_jobs.sh dvfplus        -> un seul job (voir JOBS ci-dessous)
+#   sh scripts/run_jobs.sh temps_reel     -> (re)lance le flux Hub'Eau -> Kafka -> Spark Streaming
+#   sh scripts/run_jobs.sh dashboard      -> (re)lance Bien Placé sur http://localhost:8051 (tableau de bord : /tableau-de-bord)
 #
 # Mode (fichier .env, ou variable d'environnement qui a priorité) :
 #   ADRAI_MODE=test  -> 4 villes de l'étude ;  ADRAI_MODE=prod -> toutes les communes de France
 #   ex. ponctuel : ADRAI_MODE=prod sh scripts/run_jobs.sh
 #
-# Le job "croisement" lit les résultats de la partie météo (HDFS /noaa/resultats) : lancer d'abord
-# le pipeline météo (voir work/README.md).
+# Anciens jobs, hors chaîne par défaut (sujet recentré, prime d'assurance et météo abandonnées) :
+# assurance, croisement (lit /noaa/resultats de la partie météo), graphes. Lançables à la main.
 #
 # Prérequis : "docker compose up -d --build" et le conteneur "init" terminé sans erreur.
 set -eu
@@ -45,6 +46,15 @@ for chemin in /data/raw/contours/communes-100m.geojson.gz /data/staging/dvfplus/
     fi
 done
 
+JOBS="referentiel dvf stats dvfplus dpe fiscalite loyers demographie risques synthese qualite"
+
+present() {   # données brutes chargées par init ?
+    if ! docker compose exec -T namenode hdfs dfs -test -e "$1" 2>/dev/null; then
+        echo "Données absentes de HDFS ($1) : relancer le conteneur init ('docker compose up init')." >&2
+        exit 1
+    fi
+}
+
 submit() {
     echo "=== $1"
     docker compose exec -T -e ADRAI_MODE="$ADRAI_MODE" jupyter spark-submit \
@@ -60,7 +70,21 @@ job() {
         dvf)       submit dvf/dvf_prix_communes.py ;;
         stats)     submit stats_dvf/stats_dvf_mensuel.py ;;
         dvfplus)   submit dvfplus/dvfplus_prix_communes.py ;;   # utilise le résultat de "dvf" pour son contrôle
-        assurance) submit assurance/prime_estimee.py ;;       # utilise le résultat de "dvfplus"
+        dpe)         present /data/raw/dpe && submit dpe/dpe_communes.py ;;                  # passoires thermiques (ADEME)
+        fiscalite)   present /data/raw/fiscalite && submit fiscalite/taxe_fonciere.py ;;    # taux de taxe foncière (DGFiP)
+        loyers)      present /data/raw/loyers && submit loyers/loyers_communes.py ;;         # carte des loyers (ANIL)
+        demographie) present /data/staging/population && submit demographie/population_construction.py ;;  # INSEE + Sitadel
+        risques)     present /data/raw/catnat && submit risques/risques_communes.py ;;       # Cat Nat (GASPAR) + argiles x ventes
+        synthese)    submit synthese/fiche_communes.py ;;                                    # une ligne par commune, tous indicateurs
+        temps_reel)                                          # producteur Hub'Eau -> Kafka -> Spark Streaming (tâche de fond)
+            docker compose exec -T jupyter pkill -f "$SRC/temps_reel/" || true
+            docker compose exec -d -e ADRAI_MODE="$ADRAI_MODE" jupyter sh -c \
+                "python $SRC/temps_reel/producteur_hubeau.py > /tmp/adrai_producteur_hubeau.log 2>&1"
+            docker compose exec -d -e ADRAI_MODE="$ADRAI_MODE" jupyter sh -c \
+                "spark-submit --master spark://spark-master:7077 --conf spark.cores.max=1 --executor-memory 512m \
+                 $SRC/temps_reel/crues_streaming.py > /tmp/adrai_crues_streaming.log 2>&1"
+            echo "=== temps réel lancé (journaux : /tmp/adrai_*.log dans le conteneur jupyter)" ;;
+        assurance) submit assurance/prime_estimee.py ;;       # ancien : prime estimée (hors chaîne)
         croisement)
             if ! docker compose exec -T namenode hdfs dfs -test -d /noaa/resultats/episodes 2>/dev/null; then
                 echo "Résultats météo absents de HDFS (/noaa/resultats/episodes) : lancer d'abord le pipeline météo (work/README.md)." >&2
@@ -72,15 +96,15 @@ job() {
         dashboard)                                           # serveur web, lit les résultats dans HDFS
             docker compose exec -T jupyter pkill -f "$SRC/dashboard/app.py" || true
             docker compose exec -d -e ADRAI_MODE="$ADRAI_MODE" jupyter python "$SRC/dashboard/app.py"
-            echo "=== dashboard : http://localhost:8051 (météo temps réel : http://localhost:8050)" ;;
-        *) echo "Job inconnu : $1 (referentiel | dvf | stats | dvfplus | assurance | croisement | graphes | qualite | dashboard)" >&2; exit 2 ;;
+            echo "=== Bien Placé : http://localhost:8051 · tableau de bord : http://localhost:8051/tableau-de-bord · météo : http://localhost:8050" ;;
+        *) echo "Job inconnu : $1 ($JOBS | temps_reel | assurance | croisement | graphes)" >&2; exit 2 ;;
     esac
 }
 
 if [ $# -gt 0 ]; then
     for j in "$@"; do job "$j"; done
 else
-    for j in referentiel dvf stats dvfplus assurance croisement graphes qualite dashboard; do job "$j"; done
+    for j in $JOBS temps_reel dashboard; do job "$j"; done
 fi
 if [ "$ADRAI_MODE" = prod ]; then
     echo "Résultats : HDFS /data/processed/france/<dataset>/ (Parquet) et data/processed/france/<dataset>/ (CSV)"

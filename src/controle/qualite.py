@@ -1,4 +1,4 @@
-"""Contrôle qualité des résultats de la partie prix + assurance. À lancer après les autres jobs.
+"""Contrôle qualité des résultats de la partie "où acheter en France ?". À lancer après les autres jobs.
 
 Chaque règle affiche OK ou ÉCHEC ; le job se termine en erreur (code 1) si une règle échoue,
 ce qui fait échouer scripts/run_jobs.sh.
@@ -35,15 +35,25 @@ CLES = {
     "dvfplus/prix_m2_commune_annee": ["code_insee", "annee"],
     "dvfplus/prix_m2_ville_annee": ["code_commune_ville", "annee"],
     "dvfplus/prix_m2_departement_annee": ["code_departement", "annee"],
+    "dvfplus/prix_m2_france_annee": ["perimetre", "annee"],
     "dvfplus/controle": ["code_insee", "annee"],
     "dvfplus/ventes": ["idmutation"],
-    "assurance/prix_assurance_ville_annee": ["code_commune_ville", "annee"],
     "referentiel/communes": ["code_insee"],
     "referentiel/departements": ["code_departement"],
-    "croisement/ville_annee": ["ville", "annee"],
-    "croisement/correlations": ["indicateur", "decalage"],
-    "croisement/effet_episodes": ["type"],
-    "croisement/prix_mensuel_meteo": ["ville", "annee_mois"],
+    "dpe/dpe_commune": ["code_insee"],
+    "dpe/dpe_commune_annee": ["code_insee", "annee"],
+    "dpe/dpe_departement": ["code_departement"],
+    "fiscalite/taxe_fonciere_commune": ["code_insee", "annee"],
+    "fiscalite/taxe_fonciere_departement": ["code_departement", "annee"],
+    "loyers/loyers_commune": ["code_insee", "annee", "type_logement"],
+    "demographie/population_commune": ["code_insee"],
+    "demographie/construction_commune_annee": ["code_insee", "annee"],
+    "demographie/dynamique_commune": ["code_insee"],
+    "risques/catnat_commune": ["code_insee"],
+    "risques/catnat_commune_annee": ["code_insee", "annee", "groupe"],
+    "risques/argiles_commune": ["code_insee"],
+    "synthese/communes": ["code_insee"],
+    "synthese/departements": ["code_departement"],
 }
 
 echecs = []
@@ -92,10 +102,6 @@ def main():
             F.col("prix_m2_median").isNotNull()).count()
         print(f"[qualite] INFO   communes avec un prix médian en 2025 (au moins 5 ventes) : {n_communes}")
 
-    # Croisement météo x prix : chaque ville de l'étude sur les 5 années communes (2021-2025)
-    n_croisement = tables["croisement/ville_annee"].count()
-    regle("croisement : 5 années par ville", n_croisement == 5 * len(noms_villes), f"{n_croisement} lignes")
-
     # Médianes dans les bornes de la méthode
     hors_bornes = tables["dvfplus/prix_m2_commune_annee"].where(
         ~F.col("prix_m2_median").between(PRIX_M2_MIN, PRIX_M2_MAX)
@@ -111,20 +117,28 @@ def main():
     regle(f"DVF+ vs DVF Etalab < {ECART_MAX_DVF_ETALAB_PCT} %", e_etalab is not None and e_etalab < ECART_MAX_DVF_ETALAB_PCT,
           f"{e_etalab:.2f} %" if e_etalab is not None else "aucune ligne comparable")
 
-    # Assurance : toujours présentée comme une estimation, vide seulement si la ville n'a pas de prime relevée
-    assurance = tables["assurance/prix_assurance_ville_annee"]
-    regle("prime : est_estimation = true partout", assurance.where(~F.col("est_estimation")).count() == 0)
-    incoherentes = assurance.where(
-        F.col("prime_estimee_eur").isNull() & (F.col("statut_prime") == "releve")
-    ).count()
-    regle("prime estimée présente pour les villes relevées", incoherentes == 0, incoherentes or "")
-    absentes = sorted({r.ville for r in assurance.where(F.col("statut_prime") != "releve")
-                       .join(etude.select("code_commune_ville"), "code_commune_ville").select("ville").collect()})
-    if absentes:
-        print(f"[qualite] INFO   prime non relevée pour des villes de l'étude (data/ref/assurance/prix_villes.csv) : {absentes}")
-    if PROD:
-        n_relevees = assurance.where(F.col("statut_prime") == "releve").select("code_commune_ville").distinct().count()
-        print(f"[qualite] INFO   prime estimée disponible pour {n_relevees} villes ; les autres communes n'en ont pas")
+    # Synthèse : chaque commune du périmètre a ses indicateurs principaux, dans des bornes plausibles
+    syn = tables["synthese/communes"].join(lire_villes_etude(spark).select("code_insee"), "code_insee")
+    for col in ("prix_m2", "taux_tfb_pct", "part_fg_pct", "population_2022", "loyer_m2_appartement", "arretes_catnat"):
+        vides = sorted(r.code_insee for r in syn.where(F.col(col).isNull()).select("code_insee").collect())
+        regle(f"synthèse : {col} renseigné pour les communes de l'étude", not vides, f"vides : {vides}" if vides else "")
+    bornes = {"rendement_brut_appartement_pct": (1, 15), "taux_tfb_pct": (0, 100), "part_fg_pct": (0, 100),
+              "part_ventes_argile_moyen_fort_pct": (0, 100)}
+    for col, (mini, maxi) in bornes.items():
+        n = tables["synthese/communes"].where(~F.col(col).between(mini, maxi)).count()
+        regle(f"synthèse : {col} entre {mini} et {maxi}", n == 0, n or "")
+
+    # Taxe foncière : 5 années (2021-2025) pour les villes de l'étude ; ailleurs, les communes fusionnées ou créées
+    # entre 2021 et 2025 n'ont pas toutes les années (information, pas une erreur)
+    par_commune = tables["fiscalite/taxe_fonciere_commune"].groupBy("code_insee").count()
+    villes = par_commune.join(etude.select(F.col("code_commune_ville").alias("code_insee")), "code_insee")
+    regle("taxe foncière : 5 années pour les villes de l'étude", villes.where("count = 5").count() == len(noms_villes))
+    incompletes = par_commune.where("count != 5").count()
+    print(f"[qualite] INFO   taxe foncière : {incompletes} communes sans les 5 années (fusions, créations de communes)")
+    # DPE : les parts A à G somment à 100 %
+    dpe = tables["dpe/dpe_commune"]
+    ecart = dpe.where(F.abs(sum(F.col(f"dpe_{e}") for e in "abcdefg") - F.col("dpe")) > 0).count()
+    regle("DPE : étiquettes A-G = total", ecart == 0, ecart or "")
 
     spark.stop()
     print(f"[qualite] {len(echecs)} échec(s)" + (f" : {echecs}" if echecs else ""))

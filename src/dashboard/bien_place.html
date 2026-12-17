@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bien Placé · Où acheter en France ?</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --carte: #ffffff; --texte: #191919; --texte2: #666666;
+    --grille: #e7e7e7; --axe: #c2c2c2; --bord: rgba(11,11,11,0.10); --neutre: #efefef;
+    --marque: #1757ac; --marque-clair: #dbe9fb; --attention: #b54708; --fort: #006c10;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --carte: #191919; --texte: #efefef; --texte2: #9c9c9c;
+      --grille: #303030; --axe: #474747; --bord: rgba(255,255,255,0.10); --neutre: #383838;
+      --marque: #84b9f3; --marque-clair: #1c2f48; --attention: #f5a04a; --fort: #53c556;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--page); color: var(--texte); line-height: 1.45; }
+  a { color: inherit; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+           padding: 12px 28px; background: var(--carte); border-bottom: 1px solid var(--bord); position: sticky; top: 0; z-index: 10; }
+  .marque { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 700; font-size: 19px; }
+  .marque svg { color: var(--marque); }
+  .marque small { font-weight: 400; font-size: 13px; color: var(--texte2); }
+  nav { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  nav a, .bouton { font: inherit; font-size: 14px; text-decoration: none; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--axe);
+                   background: var(--carte); color: var(--texte); cursor: pointer; }
+  nav a[aria-current="page"] { background: var(--texte); color: var(--carte); border-color: var(--texte); }
+  .bouton.plein { background: var(--marque); border-color: var(--marque); color: var(--carte); }
+  main { max-width: 1120px; margin: 0 auto; padding: 24px 24px 60px; }
+  .heros { text-align: center; padding: 48px 0 28px; }
+  .heros h1 { font-size: 38px; margin: 0 0 10px; letter-spacing: -0.5px; }
+  .heros p { color: var(--texte2); font-size: 17px; margin: 0 auto 26px; max-width: 640px; }
+  .recherche { position: relative; max-width: 560px; margin: 0 auto; }
+  .recherche input { width: 100%; font: inherit; font-size: 18px; padding: 14px 18px; border-radius: 12px; border: 1px solid var(--axe);
+                     background: var(--carte); color: var(--texte); }
+  .recherche input:focus { outline: 2px solid var(--marque); outline-offset: 1px; }
+  header .recherche { max-width: 300px; flex: 1; margin: 0; }
+  header .recherche input { font-size: 14px; padding: 8px 12px; border-radius: 8px; }
+  .suggestions { position: absolute; left: 0; right: 0; z-index: 20; margin: 6px 0 0; padding: 4px; list-style: none; text-align: left;
+                 background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); max-height: 320px; overflow: auto; }
+  .suggestions button { width: 100%; text-align: left; font: inherit; font-size: 15px; padding: 8px 10px; border: 0; background: none; color: var(--texte); cursor: pointer; border-radius: 6px; }
+  .suggestions button:hover, .suggestions button:focus { background: var(--neutre); }
+  .suggestions span, .gris { color: var(--texte2); }
+  .exemples { margin-top: 16px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; font-size: 14px; color: var(--texte2); align-items: center; }
+  .exemples button { font: inherit; font-size: 14px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--axe); background: var(--carte); color: var(--texte); cursor: pointer; }
+  .grille4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .grille2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  @media (max-width: 900px) { .grille4 { grid-template-columns: repeat(2, 1fr); } .grille2 { grid-template-columns: 1fr; } }
+  @media (max-width: 560px) { .grille4 { grid-template-columns: 1fr; } .heros h1 { font-size: 28px; } }
+  .carte { background: var(--carte); border: 1px solid var(--bord); border-radius: 12px; padding: 16px 18px; min-width: 0; }
+  .carte h2 { font-size: 16px; margin: 0 0 4px; }
+  .carte h3 { font-size: 14px; margin: 0 0 6px; }
+  .carte p { margin: 0; font-size: 14px; color: var(--texte2); }
+  section { margin-top: 22px; }
+  .section-titre { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 10px; }
+  .section-titre h2 { font-size: 19px; margin: 0; }
+  .titre-commune { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 8px 0 18px; }
+  .titre-commune h1 { font-size: 32px; margin: 0; letter-spacing: -0.4px; }
+  .titre-commune p { margin: 2px 0 0; color: var(--texte2); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tuile .val { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; margin: 4px 0 2px; }
+  .tuile .lib { font-size: 13px; color: var(--texte2); }
+  .tuile .ref { font-size: 12.5px; color: var(--texte2); margin-top: 6px; }
+  .points ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: 14.5px; }
+  .points li { padding: 7px 0 7px 26px; border-top: 1px solid var(--grille); position: relative; }
+  .points li:first-child { border-top: 0; }
+  .points li::before { position: absolute; left: 2px; top: 6px; font-weight: 700; }
+  .points.attention li::before { content: "!"; color: var(--attention); width: 16px; text-align: center; }
+  .points.forts li::before { content: "✓"; color: var(--fort); }
+  .points .vide { color: var(--texte2); padding-left: 0; }
+  .points .vide::before { content: ""; }
+  .bloc-ind { display: block; align-self: start; }
+  .heros .note { font-size: 13px; }
+  th small { display: block; color: var(--texte2); font-weight: 400; font-size: 12px; }
+  thead th { vertical-align: bottom; }
+  thead th .bouton { display: inline-block; }
+  .ind { display: grid; grid-template-columns: minmax(150px, 1.25fr) minmax(90px, .7fr) minmax(150px, 1.4fr); gap: 4px 14px; align-items: center;
+         padding: 9px 0; border-top: 1px solid var(--grille); font-size: 14px; }
+  .ind:first-of-type { border-top: 0; }
+  .ind .v { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+  .jauge { position: relative; height: 8px; border-radius: 4px; background: var(--neutre); margin: 3px 0 4px; }
+  .jauge i { position: absolute; top: -3px; width: 4px; height: 14px; border-radius: 2px; background: var(--marque); transform: translateX(-2px); }
+  .jauge b { position: absolute; top: -2px; width: 2px; height: 12px; background: var(--texte2); opacity: .7; left: 50%; }
+  .ind .pos { font-size: 12px; color: var(--texte2); }
+  @media (max-width: 640px) { .ind { grid-template-columns: 1fr auto; } .ind .posw { grid-column: span 2; } }
+  .graphe { position: relative; height: 280px; }
+  .legende { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 13px; color: var(--texte2); margin: 0 0 8px; }
+  .legende span { display: inline-flex; align-items: center; gap: 6px; }
+  .trait { width: 18px; border-top: 2px solid; display: inline-block; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 8px; text-align: right; border-bottom: 1px solid var(--grille); vertical-align: top; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--texte2); font-weight: 500; }
+  tr.groupe th { text-align: left; color: var(--texte); font-weight: 650; padding-top: 16px; border-bottom: 1px solid var(--axe); }
+  td small { display: block; color: var(--texte2); font-size: 11.5px; }
+  .note { font-size: 13px; color: var(--texte2); margin-top: 10px; }
+  .bandeau { border: 1px solid var(--axe); border-radius: 10px; padding: 10px 14px; font-size: 14px; background: var(--carte); margin-bottom: 14px; }
+  .vivant { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--texte2); }
+  .vivant::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--fort); }
+  footer { max-width: 1120px; margin: 0 auto; padding: 0 24px 40px; font-size: 13px; color: var(--texte2); }
+  .chiffre-maison { font-size: 30px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--texte); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <a class="marque" href="/" aria-label="Bien Placé, accueil">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 22s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><path d="M9 11.5 11 13.5 15 9"/></svg>
+    Bien Placé <small>où acheter en France ?</small>
+  </a>
+  <div class="recherche" id="recherche-entete" hidden>
+    <input type="search" placeholder="Une autre commune…" autocomplete="off" aria-label="Rechercher une commune">
+    <ul class="suggestions" hidden></ul>
+  </div>
+  <nav aria-label="Navigation principale">
+    <a href="/" id="nav-accueil">Rechercher</a>
+    <a href="#" id="nav-comparer">Comparer <span id="nb-comparer"></span></a>
+    <a href="/tableau-de-bord" id="nav-tdb">Tableau de bord</a>
+  </nav>
+</header>
+
+<main id="contenu"><p class="gris">Chargement…</p></main>
+
+<footer>
+  <p><b>Bien Placé</b> réunit des données publiques ouvertes : DVF+ (Cerema), carte des loyers (ANIL), fiscalité locale (DGFiP), DPE (ADEME),
+  recensement (INSEE), Sitadel (SDES), arrêtés Cat Nat (GASPAR), aléa argiles (BRGM), Hub'Eau (Vigicrues). Calculs Spark sur HDFS,
+  temps réel Kafka + Spark Streaming. Ce sont des indicateurs pour comparer des communes, pas un conseil d'achat ni une estimation
+  de bien. Méthode et limites : docs/ou-acheter.md. Projet ADRAI, Master IA.</p>
+</footer>
+
+<script>
+// ---------- utilitaires ----------
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const nf0 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
+const nf1 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+const nf2 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+const signe = (v, f = nf1) => (v > 0 ? "+" : v < 0 ? "−" : "") + f.format(Math.abs(v));
+const echap = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+async function charger(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + " : " + r.status); return r.json(); }
+const MAX_COMPARER = 3;
+const comparees = () => JSON.parse(localStorage.getItem("bp_comparer") || "[]");
+const garderComparees = l => { localStorage.setItem("bp_comparer", JSON.stringify(l.slice(-MAX_COMPARER))); majNav(); };
+let MODE = "test", CRUES = { stations: [] };
+
+// Indicateurs : libellé, format, sens de lecture de la position (pour la phrase), bloc
+const IND = {
+  prix_m2: ["Prix médian au m²", v => nf0.format(v) + " €", "cher"],
+  prix_m2_appartement: ["Prix au m², appartements", v => nf0.format(v) + " €", "cher"],
+  prix_m2_maison: ["Prix au m², maisons", v => nf0.format(v) + " €", "cher"],
+  evol_prix_2019_2025_pct: ["Évolution du prix depuis 2019", v => signe(v, nf0) + " %", "en hausse"],
+  ventes_pour_1000_hab: ["Ventes pour 1 000 habitants", v => nf1.format(v), "actif"],
+  loyer_m2_appartement: ["Loyer d'annonce, appartement", v => nf1.format(v) + " €/m²", "cher"],
+  rendement_brut_appartement_pct: ["Rendement brut, appartement", v => nf1.format(v) + " %", "rentable"],
+  rendement_brut_maison_pct: ["Rendement brut, maison", v => nf1.format(v) + " %", "rentable"],
+  taux_tfb_pct: ["Taux de taxe foncière", v => nf1.format(v) + " %", "élevé"],
+  evol_tfb_2021_2025_pts: ["Hausse du taux depuis 2021", v => signe(v) + " pt", "en hausse"],
+  taux_teom_pct: ["Taxe d'ordures ménagères", v => nf1.format(v) + " %", "élevé"],
+  part_fg_pct: ["Passoires thermiques (DPE F-G)", v => nf0.format(v) + " %", "élevé"],
+  cout_energie_annuel_median_eur: ["Facture d'énergie médiane", v => nf0.format(v) + " €/an", "élevé"],
+  population_2022: ["Habitants (2022)", v => nf0.format(v), "peuplé"],
+  evol_pop_2016_2022_pct_an: ["Évolution de la population", v => signe(v, nf2) + " %/an", "en croissance"],
+  part_vacants_pct: ["Logements vacants", v => nf1.format(v) + " %", "élevé"],
+  part_residences_secondaires_pct: ["Résidences secondaires", v => nf1.format(v) + " %", "élevé"],
+  construction_pour_1000_hab: ["Logements commencés / 1 000 hab.", v => nf1.format(v) + " par an", "élevé"],
+  arretes_catnat: ["Arrêtés Cat Nat depuis 1982", v => nf0.format(v), "élevé"],
+  arretes_depuis_2015: ["Arrêtés Cat Nat depuis 2015", v => nf0.format(v), "élevé"],
+  arretes_inondation_depuis_2015: ["… dont inondations", v => nf0.format(v), "élevé"],
+  arretes_secheresse_depuis_2015: ["… dont sécheresses", v => nf0.format(v), "élevé"],
+  part_ventes_argile_moyen_fort_pct: ["Ventes sur sol argileux (aléa moyen/fort)", v => nf0.format(v) + " %", "élevé"],
+  part_maisons_argile_moyen_fort_pct: ["Maisons vendues sur sol argileux", v => nf0.format(v) + " %", "élevé"],
+};
+const BLOCS = [
+  ["Prix et rentabilité", "Ce que coûte le m², et ce qu'il rapporte en location.",
+    ["prix_m2", "prix_m2_appartement", "prix_m2_maison", "evol_prix_2019_2025_pct", "ventes_pour_1000_hab", "loyer_m2_appartement", "rendement_brut_appartement_pct", "rendement_brut_maison_pct"]],
+  ["Coût de détention", "Ce que coûte le bien une fois acheté.",
+    ["taux_tfb_pct", "evol_tfb_2021_2025_pts", "taux_teom_pct", "part_fg_pct", "cout_energie_annuel_median_eur"]],
+  ["Dynamique", "La commune attire-t-elle ?",
+    ["population_2022", "evol_pop_2016_2022_pct_an", "part_vacants_pct", "part_residences_secondaires_pct", "construction_pour_1000_hab"]],
+  ["Risques naturels", "Catastrophes reconnues et sols qui bougent.",
+    ["arretes_catnat", "arretes_depuis_2015", "arretes_inondation_depuis_2015", "arretes_secheresse_depuis_2015", "part_ventes_argile_moyen_fort_pct", "part_maisons_argile_moyen_fort_pct"]],
+];
+const EXEMPLES = [["75056", "Paris"], ["69123", "Lyon"], ["13055", "Marseille"], ["31555", "Toulouse"], ["44109", "Nantes"],
+                  ["33063", "Bordeaux"], ["35238", "Rennes"], ["34172", "Montpellier"], ["59350", "Lille"], ["67482", "Strasbourg"]];
+const EXEMPLES_TEST = ["75056", "31555", "35238", "34172"];
+const STATUT = { "montée rapide": "▲▲ montée rapide", "en hausse": "▲ en hausse", "en baisse": "▼ en baisse", "stable": "= stable", "historique insuffisant": "… moins de 6 h de mesures" };
+
+// ---------- recherche (accueil et en-tête) ----------
+function brancherRecherche(bloc) {
+  const champ = bloc.querySelector("input"), liste = bloc.querySelector(".suggestions");
+  let minuterie;
+  champ.oninput = () => {
+    clearTimeout(minuterie);
+    minuterie = setTimeout(async () => {
+      const q = champ.value.trim();
+      if (q.length < 2) { liste.hidden = true; return; }
+      const res = await charger(`/api/france/recherche?q=${encodeURIComponent(q)}`);
+      liste.innerHTML = res.length ? res.map(c => `<li><button data-code="${c.code_insee}">${echap(c.nom)} <span>${echap(c.nom_departement || "")} (${c.code_departement})</span></button></li>`).join("")
+        : `<li class="gris" style="padding:8px">Aucune commune trouvée${MODE === "test" ? " (mode test : 4 villes)" : ""}</li>`;
+      liste.hidden = false;
+      liste.querySelectorAll("button").forEach(b => b.onclick = () => { liste.hidden = true; champ.value = ""; aller({ commune: b.dataset.code }); });
+    }, 180);
+  };
+  champ.onkeydown = e => { if (e.key === "Enter") { const b = liste.querySelector("button"); if (b && !liste.hidden) b.click(); } };
+  document.addEventListener("click", e => { if (!bloc.contains(e.target)) liste.hidden = true; });
+}
+
+// ---------- navigation ----------
+function aller(params) {
+  const u = new URLSearchParams(params).toString();
+  history.pushState(null, "", u ? "/?" + u : "/");
+  afficher();
+}
+window.onpopstate = afficher;
+function majNav() {
+  const n = comparees().length;
+  document.getElementById("nb-comparer").textContent = n ? `(${n})` : "";
+  document.getElementById("nav-comparer").onclick = e => { e.preventDefault(); aller({ comparer: comparees().join(",") }); };
+}
+function navActive(id) {
+  ["nav-accueil", "nav-comparer"].forEach(x => document.getElementById(x).removeAttribute("aria-current"));
+  if (id) document.getElementById(id).setAttribute("aria-current", "page");
+}
+
+async function afficher() {
+  const p = new URLSearchParams(location.search);
+  document.getElementById("recherche-entete").hidden = !(p.get("commune") || p.has("comparer"));
+  if (p.get("commune")) return afficherCommune(p.get("commune"));
+  if (p.has("comparer")) return afficherComparaison((p.get("comparer") || "").split(",").filter(Boolean));
+  afficherAccueil();
+}
+
+// ---------- accueil ----------
+function afficherAccueil() {
+  navActive("nav-accueil");
+  document.title = "Bien Placé · Où acheter en France ?";
+  const exemples = MODE === "prod" ? EXEMPLES : EXEMPLES.filter(e => EXEMPLES_TEST.includes(e[0]));
+  const st = CRUES.stations || [];
+  const hausse = st.filter(s => s.statut === "en hausse" || s.statut === "montée rapide");
+  document.getElementById("contenu").innerHTML = `
+    <div class="heros">
+      <h1>Où acheter en France ?</h1>
+      <p>Prix, coût de détention, dynamique et risques naturels de ${MODE === "prod" ? "chacune des 35 000 communes" : "chaque commune"}, réunis en une page et comparés au reste du pays.</p>
+      <div class="recherche" id="recherche-accueil">
+        <input type="search" placeholder="Nom d'une commune, par exemple Nantes" autocomplete="off" aria-label="Rechercher une commune" autofocus>
+        <ul class="suggestions" hidden></ul>
+      </div>
+      <div class="exemples">Exemples : ${exemples.map(([c, n]) => `<button data-code="${c}">${n}</button>`).join("")}</div>
+      ${MODE === "test" ? '<p class="note">Mode test : seules Paris, Toulouse, Rennes et Montpellier sont calculées (ADRAI_MODE=prod pour toute la France).</p>' : ""}
+    </div>
+    <div class="grille4">
+      ${BLOCS.map(([t, d]) => `<div class="carte"><h2>${t}</h2><p>${d}</p></div>`).join("")}
+    </div>
+    <section class="grille2">
+      <div class="carte">
+        <h2>Comment lire une fiche</h2>
+        <p>Chaque indicateur est placé parmi toutes les communes de France : le trait bleu indique sa position, le repère gris la médiane.
+        « Plus élevé que 80 % des communes » veut dire que seules 20 % des communes font plus. Les points d'attention et les points forts
+        sont tirés de ces positions, sans note globale : à vous de peser ce qui compte pour votre projet.</p>
+      </div>
+      <div class="carte">
+        <h2>Cours d'eau, en ce moment <span class="vivant">en direct</span></h2>
+        <p>${st.length ? `<span class="chiffre-maison">${hausse.length}</span> station${hausse.length > 1 ? "s" : ""} en hausse sur ${nf0.format(st.length)} suivies
+          (plus de 20 cm en 6 h)${CRUES.maj ? `, dernière mesure ${CRUES.maj.replace("T", " ")} UTC` : ""}.` : "Le flux temps réel ne tourne pas : sh scripts/run_jobs.sh temps_reel."}
+          Hauteurs Hub'Eau reçues par Kafka et suivies par Spark Streaming. Ce n'est pas la vigilance officielle (vigicrues.gouv.fr).</p>
+      </div>
+    </section>`;
+  brancherRecherche(document.getElementById("recherche-accueil"));
+  document.querySelectorAll(".exemples button").forEach(b => b.onclick = () => aller({ commune: b.dataset.code }));
+}
+
+// ---------- fiche commune ----------
+const valeur = (f, k) => f[k] == null ? "—" : IND[k][1](f[k]);
+function phrasePosition(k, pos, nomDep) {
+  if (!pos || !pos.france) return "";
+  const pf = pos.france.pct, pd = pos.departement && pos.departement.pct;
+  const sens = IND[k][2];
+  const t = pf >= 50 ? `plus ${sens === "en hausse" || sens === "en croissance" ? "fort" : sens} que ${pf} % des communes`
+    : `moins ${sens === "en hausse" || sens === "en croissance" ? "fort" : sens} que ${100 - pf} % des communes`;
+  return t + (pd != null && pos.departement.n > 5 ? ` · ${pd} % dans le ${nomDep}` : "");
+}
+function ligneIndicateur(k, f, positions, nomDep) {
+  const pos = positions[k];
+  const jauge = pos && pos.france ? `<div class="jauge" role="img" aria-label="${phrasePosition(k, pos, nomDep)}"><b></b><i style="left:${pos.france.pct}%"></i></div>` : "";
+  return `<div class="ind"><div>${IND[k][0]}</div><div class="v">${valeur(f, k)}</div>
+    <div class="posw">${jauge}<div class="pos">${pos && pos.france ? phrasePosition(k, pos, nomDep) + ` (médiane ${IND[k][1](pos.france.mediane)})` : f[k] == null ? "donnée absente ou trop peu d'observations" : ""}</div></div></div>`;
+}
+
+// points d'attention et points forts : règles simples, chiffrées, sur la position parmi les communes de France
+function constats(d) {
+  const f = d.fiche, P = k => d.positions[k] && d.positions[k].france ? d.positions[k].france.pct : null;
+  const med = k => d.positions[k] && d.positions[k].france ? IND[k][1](d.positions[k].france.mediane) : "—";
+  const att = [], forts = [];
+  if (P("part_fg_pct") >= 75) att.push(`${valeur(f, "part_fg_pct")} des logements diagnostiqués sont des passoires thermiques (médiane des communes : ${med("part_fg_pct")}). Location interdite en G depuis 2025, en F en 2028.`);
+  if (P("taux_tfb_pct") >= 75) att.push(`Taux de taxe foncière élevé : ${valeur(f, "taux_tfb_pct")} (médiane : ${med("taux_tfb_pct")}).`);
+  if (f.evol_tfb_2021_2025_pts >= 3) att.push(`Le taux de taxe foncière a augmenté de ${nf1.format(f.evol_tfb_2021_2025_pts)} points depuis 2021.`);
+  if (f.arretes_inondation_depuis_2015 >= 2) att.push(`${f.arretes_inondation_depuis_2015} arrêtés de catastrophe naturelle pour inondation depuis 2015.`);
+  if (f.part_maisons_argile_moyen_fort_pct >= 50) att.push(`${valeur(f, "part_maisons_argile_moyen_fort_pct")} des maisons vendues sont sur un sol argileux d'aléa moyen ou fort : risque de fissures en période de sécheresse.`);
+  else if (f.arretes_secheresse_depuis_2015 >= 2) att.push(`${f.arretes_secheresse_depuis_2015} arrêtés de catastrophe naturelle pour sécheresse (sols argileux) depuis 2015.`);
+  if (f.evol_pop_2016_2022_pct_an <= -0.3) att.push(`La population baisse : ${valeur(f, "evol_pop_2016_2022_pct_an")} entre 2016 et 2022.`);
+  if (P("part_vacants_pct") >= 75) att.push(`Beaucoup de logements vacants : ${valeur(f, "part_vacants_pct")} (médiane : ${med("part_vacants_pct")}).`);
+  if (f.evol_prix_2019_2025_pct <= -5) att.push(`Les prix ont baissé de ${nf0.format(-f.evol_prix_2019_2025_pct)} % depuis 2019.`);
+  const crue = stationsCommune(d)[0];
+  if (crue && (crue.statut === "montée rapide" || crue.statut === "en hausse")) att.push(`En ce moment : ${crue.cours_eau || "cours d'eau"} ${STATUT[crue.statut]} à ${crue.station} (${signe(crue.variation_6h_cm)} cm en 6 h).`);
+
+  if (P("rendement_brut_appartement_pct") >= 75) forts.push(`Bon rendement locatif brut pour un appartement : ${valeur(f, "rendement_brut_appartement_pct")} (médiane : ${med("rendement_brut_appartement_pct")}).`);
+  if (f.evol_pop_2016_2022_pct_an >= 0.5 && P("evol_pop_2016_2022_pct_an") >= 60) forts.push(`Population en croissance : ${valeur(f, "evol_pop_2016_2022_pct_an")} entre 2016 et 2022.`);
+  if (P("part_fg_pct") != null && P("part_fg_pct") <= 25) forts.push(`Peu de passoires thermiques : ${valeur(f, "part_fg_pct")} des logements diagnostiqués.`);
+  if (P("taux_tfb_pct") != null && P("taux_tfb_pct") <= 25) forts.push(`Taux de taxe foncière bas : ${valeur(f, "taux_tfb_pct")} (médiane : ${med("taux_tfb_pct")}).`);
+  if (f.arretes_depuis_2015 === 0) forts.push("Aucun arrêté de catastrophe naturelle depuis 2015.");
+  if (f.part_ventes_argile_moyen_fort_pct != null && f.part_ventes_argile_moyen_fort_pct < 5) forts.push("Ventes presque toutes hors des sols argileux à risque.");
+  if (P("construction_pour_1000_hab") >= 75) forts.push(`On construit beaucoup : ${valeur(f, "construction_pour_1000_hab")} logements commencés pour 1 000 habitants.`);
+  return { att, forts };
+}
+function stationsCommune(d) {
+  const codes = [d.fiche.code_insee, d.fiche.code_commune_ville];
+  return (CRUES.stations || []).filter(s => codes.includes(s.code_commune))
+    .sort((a, b) => (b.variation_6h_cm ?? -1e9) - (a.variation_6h_cm ?? -1e9));
+}
+
+let graphe;
+async function afficherCommune(code) {
+  navActive(null);
+  const el = document.getElementById("contenu");
+  let d;
+  try { d = await charger(`/api/app/fiche/${code}`); }
+  catch (e) { el.innerHTML = `<div class="bandeau">Commune ${echap(code)} introuvable${MODE === "test" ? " : en mode test, seules les 4 villes de l'étude sont calculées" : ""}. <a href="/">Retour à la recherche</a></div>`; return; }
+  const f = d.fiche, nomDep = d.nom_departement || "département " + f.code_departement;
+  document.title = `${f.nom} · Bien Placé`;
+  const { att, forts } = constats(d);
+  const dejaComparee = comparees().includes(code);
+  const stations = stationsCommune(d);
+  const tuile = (k, lib) => { const p = d.positions[k] && d.positions[k].france;
+    return `<div class="carte tuile"><div class="lib">${lib}</div><div class="val">${valeur(f, k)}</div>
+      <div class="ref">${p ? `médiane des communes : ${IND[k][1](p.mediane)}` : "&nbsp;"}</div></div>`; };
+  el.innerHTML = `
+    ${d.mode === "test" ? '<div class="bandeau">Mode test : les positions sont calculées sur les seules communes du périmètre test. Passer en mode prod pour comparer à toute la France.</div>' : ""}
+    <div class="titre-commune">
+      <div><h1>${echap(f.nom)}</h1>
+        <p>${f.niveau === "ville" ? "Ville entière · " : ""}${echap(nomDep)} (${f.code_departement})${f.population_2022 ? ` · ${nf0.format(f.population_2022)} habitants` : ""}</p></div>
+      <div class="actions">
+        <button class="bouton" id="btn-comparer">${dejaComparee ? "✓ Dans la comparaison" : "+ Comparer"}</button>
+        <a class="bouton" href="/tableau-de-bord?commune=${code}">Tableau de bord détaillé →</a>
+      </div>
+    </div>
+    <div class="grille4">
+      ${tuile("prix_m2", "Prix médian au m², 2025")}
+      ${tuile("rendement_brut_appartement_pct", "Rendement brut, appartement")}
+      ${tuile("taux_tfb_pct", "Taux de taxe foncière 2025")}
+      ${tuile("arretes_depuis_2015", "Catastrophes naturelles depuis 2015")}
+    </div>
+    <section class="grille2">
+      <div class="carte points attention"><h2>Points d'attention</h2>
+        <ul>${att.length ? att.map(t => `<li>${t}</li>`).join("") : '<li class="vide">Rien de notable par rapport aux autres communes.</li>'}</ul></div>
+      <div class="carte points forts"><h2>Points forts</h2>
+        <ul>${forts.length ? forts.map(t => `<li>${t}</li>`).join("") : '<li class="vide">Rien de notable par rapport aux autres communes.</li>'}</ul></div>
+    </section>
+    <section class="grille2">
+      ${BLOCS.map(([t, desc, ks]) => `<div class="carte bloc-ind"><h2>${t}</h2><p style="margin-bottom:6px">${desc}</p>
+        ${ks.map(k => ligneIndicateur(k, f, d.positions, nomDep)).join("")}</div>`).join("")}
+    </section>
+    <section class="grille2">
+      <div class="carte"><h2>Prix médian au m², 2014-2025</h2>
+        <div class="legende" id="leg-prix"></div><div class="graphe"><canvas id="g-prix"></canvas></div>
+        <p class="note">Médiane des ventes de logements (DVF+), au moins 5 ventes. Département et France : médiane de toutes leurs ventes.</p></div>
+      <div class="carte"><h2>Cours d'eau à proximité <span class="vivant">en direct</span></h2>
+        ${stations.length ? `<table><thead><tr><th>Station</th><th>Hauteur</th><th>Sur 6 h</th><th>Tendance</th></tr></thead><tbody>
+          ${stations.map(s => `<tr><td>${echap(s.station)}<small>${echap(s.cours_eau || "")} · ${(s.derniere_mesure || "").replace("T", " ")} UTC</small></td>
+            <td>${s.hauteur_m != null ? nf2.format(s.hauteur_m) + " m" : "—"}</td><td>${s.variation_6h_cm != null ? signe(s.variation_6h_cm) + " cm" : "—"}</td>
+            <td>${STATUT[s.statut] || s.statut}</td></tr>`).join("")}</tbody></table>`
+          : `<p>Pas de station hydrométrique suivie dans la commune${(CRUES.stations || []).length ? "" : " (flux temps réel arrêté)"}.</p>`}
+        <p class="note">Hub'Eau → Kafka → Spark Streaming, mis à jour toutes les 2 minutes. Tendance calculée par nos soins (+20 / +50 cm en 6 h), pas la vigilance officielle : vigicrues.gouv.fr.</p></div>
+    </section>`;
+  document.getElementById("btn-comparer").onclick = () => {
+    const l = comparees().filter(c => c !== code);
+    if (!dejaComparee) l.push(code);
+    garderComparees(l);
+    if (!dejaComparee) aller({ comparer: comparees().join(",") }); else afficherCommune(code);
+  };
+  dessinerPrix(d);
+}
+
+function dessinerPrix(d) {
+  const annees = [...Array(12)].map((_, i) => 2014 + i);
+  const v = (l, a) => ((l || []).find(x => x.annee === a) || {}).prix_m2 ?? null;
+  const series = [
+    [d.fiche.nom, d.prix, css("--marque"), []],
+    ...(d.mode === "prod" ? [[d.nom_departement || "Département", d.prix_departement, css("--texte2"), [6, 4]],
+                            ["France", d.prix_france, css("--texte2"), [2, 3]]] : []),
+  ];
+  if (graphe) graphe.destroy();
+  graphe = new Chart(document.getElementById("g-prix"), {
+    type: "line",
+    data: { labels: annees, datasets: series.map(([nom, l, col, tirets]) => ({ label: nom, data: annees.map(a => v(l, a)), borderColor: col,
+      backgroundColor: col, borderDash: tirets, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, spanGaps: true })) },
+    options: { maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${c.dataset.label} : ${nf0.format(c.parsed.y)} €/m²` } } },
+      scales: { x: { grid: { display: false }, border: { color: css("--axe") }, ticks: { color: css("--texte2") } },
+                y: { grid: { color: css("--grille") }, border: { display: false }, ticks: { color: css("--texte2"), callback: x => nf0.format(x) } } } },
+  });
+  document.getElementById("leg-prix").innerHTML = series.map(([nom, , col, t]) =>
+    `<span><i class="trait" style="border-color:${col};border-top-style:${t.length ? (t[0] > 3 ? "dashed" : "dotted") : "solid"}"></i>${echap(nom)}</span>`).join("");
+}
+
+// ---------- comparateur ----------
+async function afficherComparaison(codes) {
+  navActive("nav-comparer");
+  document.title = "Comparer · Bien Placé";
+  const el = document.getElementById("contenu");
+  codes = codes.slice(0, MAX_COMPARER);
+  if (!codes.length) {
+    el.innerHTML = `<div class="titre-commune"><div><h1>Comparer des communes</h1><p>Ajoutez jusqu'à ${MAX_COMPARER} communes avec le bouton « + Comparer » de leur fiche.</p></div></div>
+      <div class="recherche" id="recherche-comp" style="margin:0"><input type="search" placeholder="Ajouter une commune…" autocomplete="off" aria-label="Ajouter une commune"><ul class="suggestions" hidden></ul></div>`;
+    brancherAjout();
+    return;
+  }
+  el.innerHTML = '<p class="gris">Chargement…</p>';
+  const fiches = (await Promise.all(codes.map(c => charger(`/api/app/fiche/${c}`).catch(() => null)))).filter(Boolean);
+  el.innerHTML = `<div class="titre-commune"><div><h1>Comparer des communes</h1>
+      <p>Sous chaque valeur : sa position parmi les communes de France${fiches[0] && fiches[0].mode === "test" ? " (mode test : périmètre réduit)" : ""}.</p></div>
+      ${fiches.length < MAX_COMPARER ? `<div class="recherche" id="recherche-comp" style="margin:0;max-width:300px;flex:1"><input type="search" placeholder="Ajouter une commune…" autocomplete="off" aria-label="Ajouter une commune"><ul class="suggestions" hidden></ul></div>` : ""}</div>
+    <div class="carte" style="overflow-x:auto"><table>
+      <thead><tr><th></th>${fiches.map(d => `<th><a href="/?commune=${d.fiche.code_insee}"><b>${echap(d.fiche.nom)}</b></a><small>${echap(d.nom_departement || "")}</small>
+        <button class="bouton" data-retirer="${d.fiche.code_insee}" style="margin-top:6px;padding:3px 8px;font-size:12px">Retirer</button></th>`).join("")}</tr></thead>
+      <tbody>${BLOCS.map(([t, , ks]) => `<tr class="groupe"><th colspan="${fiches.length + 1}">${t}</th></tr>` + ks.map(k => `<tr><td>${IND[k][0]}</td>${fiches.map(d => {
+        const p = d.positions[k] && d.positions[k].france;
+        return `<td>${valeur(d.fiche, k)}${p ? `<small>${p.pct >= 50 ? "plus" : "moins"} que ${p.pct >= 50 ? p.pct : 100 - p.pct} % des communes</small>` : ""}</td>`; }).join("")}</tr>`).join("")).join("")}
+      </tbody></table></div>
+    <p class="note">Indicateurs à lire ensemble : un prix bas peut aller avec une population qui baisse, un bon rendement avec beaucoup de passoires thermiques.</p>`;
+  el.querySelectorAll("[data-retirer]").forEach(b => b.onclick = () => {
+    garderComparees(comparees().filter(c => c !== b.dataset.retirer));
+    aller({ comparer: codes.filter(c => c !== b.dataset.retirer).join(",") });
+  });
+  brancherAjout();
+}
+function brancherAjout() {
+  const bloc = document.getElementById("recherche-comp");
+  if (!bloc) return;
+  brancherRecherche(bloc);
+  // dans le comparateur, choisir une commune l'ajoute au lieu d'ouvrir sa fiche
+  bloc.querySelector(".suggestions").addEventListener("click", e => {
+    const b = e.target.closest("button[data-code]");
+    if (!b) return;
+    e.stopImmediatePropagation();
+    const l = comparees().filter(c => c !== b.dataset.code); l.push(b.dataset.code); garderComparees(l);
+    aller({ comparer: comparees().join(",") });
+  }, true);
+}
+
+// ---------- démarrage ----------
+brancherRecherche(document.getElementById("recherche-entete"));
+majNav();
+async function chargerCrues() { try { CRUES = await charger("/api/crues"); } catch (e) { CRUES = { stations: [] }; } }
+setInterval(chargerCrues, 120000);
+Promise.all([charger("/api/sante").then(s => { MODE = s.mode; }).catch(() => {}), chargerCrues()]).then(afficher);
+</script>
+</body>
+</html>
